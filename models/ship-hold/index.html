@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>散货船船体结构</title>
+<style>
+  :root {
+    --bg: #0f1722; --panel: rgba(20, 30, 44, 0.92); --line: #2a3a50;
+    --text: #dfe7f1; --muted: #8fa1b6; --accent: #f0b84a; --hover: #24364d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.6 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; overflow: hidden; }
+  #view { position: fixed; inset: 0; }
+  .panel { position: fixed; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    backdrop-filter: blur(6px); }
+  header { top: 12px; left: 12px; right: 12px; height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 14px; }
+  header h1 { font-size: 16px; margin: 0; white-space: nowrap; }
+  header h1 small { color: var(--muted); font-weight: normal; margin-left: 6px; }
+  header .sp { flex: 1; }
+  button { background: #1d2b3d; color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+    padding: 5px 10px; font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+  button:hover { background: var(--hover); border-color: #3c5272; }
+  button.on { border-color: var(--accent); color: var(--accent); }
+
+  #left { top: 72px; left: 12px; bottom: 112px; width: 250px; overflow-y: auto; padding: 8px 6px; }
+  .layer { margin-bottom: 4px; }
+  .layer-h { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
+  .layer-h:hover { background: var(--hover); }
+  .layer-h b { flex: 1; font-weight: 600; }
+  .layer-h .en { color: var(--muted); font-size: 11px; }
+  .caret { width: 12px; color: var(--muted); font-size: 10px; }
+  .parts { padding-left: 22px; display: none; }
+  .layer.open .parts { display: block; }
+  .part { display: flex; align-items: center; gap: 6px; padding: 2px 6px; border-radius: 5px; cursor: pointer; font-size: 13px; }
+  .part:hover { background: var(--hover); }
+  .part.sel { background: #3a3220; color: var(--accent); }
+  .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+  input[type=checkbox] { accent-color: var(--accent); margin: 0; cursor: pointer; }
+
+  #right { top: 72px; right: 12px; bottom: 112px; width: 340px; overflow-y: auto; padding: 14px 16px; }
+  #right h2 { margin: 0 0 2px; font-size: 20px; }
+  #right .en { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+  #right .desc { background: #18273a; border-left: 3px solid var(--accent); padding: 8px 10px; border-radius: 4px; }
+  #right ul { padding-left: 18px; margin: 10px 0; }
+  #right li { margin-bottom: 6px; }
+  #right h3 { font-size: 13px; color: var(--muted); margin: 14px 0 6px; font-weight: normal; }
+  .chip { display: inline-block; margin: 0 6px 6px 0; padding: 2px 8px; border-radius: 12px; background: #1d2b3d;
+    border: 1px solid var(--line); cursor: pointer; font-size: 12px; }
+  .chip:hover { border-color: var(--accent); }
+  table.dims { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0 4px; }
+  table.dims td { padding: 3px 0; border-bottom: 1px solid var(--line); }
+  table.dims td:first-child { color: var(--muted); width: 42%; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+
+  #bottom { left: 12px; right: 12px; bottom: 12px; height: 88px; display: flex; align-items: center; gap: 22px; padding: 0 18px; }
+  .ctl { display: flex; flex-direction: column; gap: 2px; min-width: 180px; }
+  .ctl label { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+  .ctl label span { color: var(--text); }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .checks { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .checks label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  #inset { margin-left: auto; width: 300px; height: 70px; }
+
+  #tip { position: fixed; pointer-events: none; background: #000c; padding: 3px 8px; border-radius: 4px;
+    font-size: 12px; display: none; white-space: nowrap; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--muted); }
+  #axes { position: fixed; left: 276px; bottom: 112px; font-size: 11px; color: var(--muted); pointer-events: none; }
+
+  @media (max-width: 900px) {
+    #left { width: 190px; } #right { width: 260px; } #inset { display: none; }
+    header h1 small { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="view"></div>
+<div id="loading">正在加载三维模型…</div>
+
+<header class="panel">
+  <h1>散货船货舱分段<small>船体结构学习模型</small></h1>
+  <div class="sp"></div>
+  <button data-view="iso">轴测</button>
+  <button data-view="front">横剖面</button>
+  <button data-view="side">侧视</button>
+  <button data-view="top">俯视</button>
+  <button data-view="inside">舱内</button>
+  <button id="btnIntro">说明</button>
+</header>
+
+<aside id="left" class="panel"></aside>
+<aside id="right" class="panel"></aside>
+
+<footer id="bottom" class="panel">
+  <div class="ctl">
+    <label>剖切位置（x）<span id="clipVal">0.0 m</span></label>
+    <input id="clip" type="range" min="0" max="22" step="0.05" value="0">
+  </div>
+  <div class="ctl">
+    <label>爆炸视图<span id="expVal">0</span></label>
+    <input id="explode" type="range" min="0" max="6" step="0.05" value="0">
+  </div>
+  <div class="checks">
+    <label><input id="ghostShell" type="checkbox"> 外板半透明</label>
+    <label><input id="halfCut" type="checkbox"> 只看右舷（纵剖）</label>
+  </div>
+  <div class="checks">
+    <label><input id="labelsOn" type="checkbox" checked> 悬停显示名称</label>
+    <label><input id="autoRot" type="checkbox"> 自动旋转</label>
+  </div>
+  <svg id="inset" viewBox="0 0 300 70" aria-label="分段在全船中的位置">
+    <text x="60" y="12" font-size="10" fill="#8fa1b6">本分段在全船中的位置</text>
+    <path d="M8 52 L22 62 L262 62 Q282 62 292 30 L292 24 L270 24 L270 34 L10 34 L4 44 Z" fill="#2a3a50" stroke="#5a7090"/>
+    <rect x="18" y="12" width="26" height="22" fill="#3a4a60" stroke="#5a7090"/>
+    <rect x="24" y="6" width="12" height="6" fill="#3a4a60" stroke="#5a7090"/>
+    <g stroke="#5a7090" stroke-dasharray="2 2">
+      <line x1="58" y1="34" x2="58" y2="62"/><line x1="90" y1="34" x2="90" y2="62"/><line x1="122" y1="34" x2="122" y2="62"/>
+      <line x1="154" y1="34" x2="154" y2="62"/><line x1="186" y1="34" x2="186" y2="62"/><line x1="218" y1="34" x2="218" y2="62"/>
+      <line x1="250" y1="34" x2="250" y2="62"/>
+    </g>
+    <rect x="138" y="34" width="24" height="28" fill="#f0b84a55" stroke="#f0b84a"/>
+    <text x="150" y="30" font-size="9" fill="#f0b84a" text-anchor="middle">▼</text>
+    <text x="22" y="46" font-size="8" fill="#8fa1b6">机舱</text>
+    <text x="268" y="46" font-size="8" fill="#8fa1b6">艏</text>
+  </svg>
+</footer>
+<div id="tip"></div>
+<div id="axes">x→船首方向 · y↑向上 · z 右舷为正</div>
+
+<script src="data.js"></script>
+<script src="model.js"></script>
+<script src="vendor/three-bundle.js"></script>
+<script>
+(function () {
+// three.js 已打包在 vendor/three-bundle.js，双击即可离线打开
+const { THREE, OrbitControls, mergeGeometries } = window.HULL3D;
+
+const LAYERS = window.HULL_LAYERS, PARTS = window.HULL_PARTS, INTRO = window.HULL_INTRO;
+const $ = s => document.querySelector(s);
+
+// ── 场景 ──
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.localClippingEnabled = true;
+$('#view').appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0f1722);
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 500);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+
+scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x2a2f38, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-30, 50, 40); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xbcd0ff, 0.6); fill.position.set(40, 10, -30); scene.add(fill);
+
+const hull = window.buildHull(THREE, mergeGeometries);
+const OFF = new THREE.Vector3(-hull.size.L / 2, -9, 0);   // 使模型中心位于原点
+const root = new THREE.Group(); root.position.copy(OFF); scene.add(root);
+
+const grid = new THREE.GridHelper(80, 40, 0x2a3a50, 0x1a2636);
+grid.position.y = OFF.y - 1.5; scene.add(grid);
+
+// 剖切面：保留 x > clipX；可选只保留右舷 z > 0
+const clipX = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
+const clipZ = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0.001);
+let clipPlanes = [clipX];
+function setClip(x) { clipX.constant = -(x + OFF.x) + 0.001; }
+setClip(0);
+
+// ── 网格与材质 ──
+const materials = {}, meshesById = {}, allMeshes = [];
+for (const id in PARTS) {
+  materials[id] = new THREE.MeshStandardMaterial({
+    color: PARTS[id].color, metalness: 0.15, roughness: 0.65, side: THREE.DoubleSide,
+    clippingPlanes: clipPlanes, clipShadows: true,
+  });
+  meshesById[id] = [];
+}
+for (const m of hull.meshes) {
+  const mesh = new THREE.Mesh(m.geometry, materials[m.id]);
+  const e = PARTS[m.id].explode;
+  mesh.userData = { id: m.id, dir: new THREE.Vector3(e[0], e[1], e[2] * (m.side || 0) + (m.side ? 0 : 0)) };
+  root.add(mesh);
+  meshesById[m.id].push(mesh);
+  allMeshes.push(mesh);
+}
+$('#loading').remove();
+
+// 可见性：图层开关 + 单个构件开关 + 隔离
+const partOn = {}; for (const id in PARTS) partOn[id] = id !== 'hatchCover';
+const layerOn = {}; LAYERS.forEach(l => layerOn[l.id] = true);
+let isolated = null;
+function refreshVisibility() {
+  for (const id in PARTS) {
+    const v = isolated ? isolated.includes(id) : (partOn[id] && layerOn[PARTS[id].layer]);
+    meshesById[id].forEach(m => m.visible = v);
+  }
+  document.querySelectorAll('.part input').forEach(cb => cb.checked = partOn[cb.dataset.id]);
+}
+
+// ── 左侧图层面板 ──
+const left = $('#left');
+LAYERS.forEach((l, li) => {
+  const ids = Object.keys(PARTS).filter(id => PARTS[id].layer === l.id);
+  const div = document.createElement('div');
+  div.className = 'layer' + (li < 3 ? ' open' : '');
+  div.innerHTML = `<div class="layer-h"><span class="caret">${li < 3 ? '▼' : '▶'}</span>
+      <input type="checkbox" checked data-layer="${l.id}"><b>${l.name}</b><span class="en">${l.en}</span></div>
+    <div class="parts">${ids.map(id => `<div class="part" data-id="${id}">
+      <input type="checkbox" data-id="${id}" ${partOn[id] ? 'checked' : ''}>
+      <span class="sw" style="background:${PARTS[id].color}"></span>${PARTS[id].zh}</div>`).join('')}</div>`;
+  left.appendChild(div);
+  div.querySelector('.layer-h').addEventListener('click', ev => {
+    if (ev.target.tagName === 'INPUT') return;
+    div.classList.toggle('open');
+    div.querySelector('.caret').textContent = div.classList.contains('open') ? '▼' : '▶';
+  });
+});
+left.addEventListener('change', ev => {
+  const t = ev.target;
+  if (t.dataset.layer) layerOn[t.dataset.layer] = t.checked;
+  if (t.dataset.id) partOn[t.dataset.id] = t.checked;
+  isolated = null; refreshVisibility();
+});
+left.addEventListener('click', ev => {
+  const p = ev.target.closest('.part');
+  if (p && ev.target.tagName !== 'INPUT') select(p.dataset.id);
+});
+
+// ── 选择与右侧说明 ──
+let selected = null;
+const right = $('#right');
+function highlight(id, on) {
+  if (!id) return;
+  materials[id].emissive.set(on ? 0xb07800 : 0x000000);
+}
+function select(id, fromClick) {
+  highlight(selected, false);
+  selected = id;
+  document.querySelectorAll('.part').forEach(p => p.classList.toggle('sel', p.dataset.id === id));
+  if (!id) { showIntro(); return; }
+  highlight(id, true);
+  if (!partOn[id] || !layerOn[PARTS[id].layer]) { partOn[id] = true; layerOn[PARTS[id].layer] = true;
+    document.querySelector(`[data-layer="${PARTS[id].layer}"]`).checked = true; refreshVisibility(); }
+  const p = PARTS[id], layer = LAYERS.find(l => l.id === p.layer);
+  right.innerHTML = `<div style="color:var(--muted);font-size:12px">${layer.name} · ${layer.en}</div>
+    <h2>${p.zh}</h2><div class="en">${p.en}</div>
+    <div class="desc">${p.desc}</div>
+    <ul>${p.points.map(x => `<li>${x}</li>`).join('')}</ul>
+    <h3>相关构件</h3>
+    <div>${p.related.map(r => `<span class="chip" data-go="${r}">${PARTS[r].zh}</span>`).join('')}</div>
+    <div class="actions">
+      <button id="aIso">只看此构件</button><button id="aCtx">与相关构件一起看</button>
+      <button id="aHide">隐藏此构件</button><button id="aAll">全部显示</button>
+    </div>`;
+  right.querySelectorAll('[data-go]').forEach(c => c.onclick = () => select(c.dataset.go));
+  $('#aIso').onclick = () => { isolated = [id]; refreshVisibility(); };
+  $('#aCtx').onclick = () => { isolated = [id, ...p.related]; refreshVisibility(); };
+  $('#aHide').onclick = () => { partOn[id] = false; isolated = null; refreshVisibility(); };
+  $('#aAll').onclick = showAll;
+  const it = left.querySelector(`.part[data-id="${id}"]`);
+  if (it && !fromClick) { it.closest('.layer').classList.add('open'); it.scrollIntoView({ block: 'nearest' }); }
+  else if (it) { const ly = it.closest('.layer'); ly.classList.add('open'); ly.querySelector('.caret').textContent = '▼'; it.scrollIntoView({ block: 'nearest' }); }
+}
+function showAll() {
+  isolated = null;
+  for (const id in PARTS) partOn[id] = id !== 'hatchCover';
+  LAYERS.forEach(l => layerOn[l.id] = true);
+  document.querySelectorAll('[data-layer]').forEach(cb => cb.checked = true);
+  refreshVisibility();
+}
+function showIntro() {
+  right.innerHTML = `<h2>${INTRO.title}</h2><div class="en">Bulk carrier cargo hold block</div>
+    <table class="dims">${INTRO.dims.map(d => `<tr><td>${d[0]}</td><td>${d[1]}</td></tr>`).join('')}</table>
+    ${INTRO.paragraphs.map(p => `<p>${p}</p>`).join('')}
+    <h3>操作方式</h3>
+    <ul><li>左键拖动：旋转　右键拖动：平移　滚轮：缩放</li>
+    <li>点击模型或左侧列表中的构件：查看说明</li>
+    <li>点击空白处：取消选择，回到本说明页</li></ul>
+    <div class="actions"><button id="aAll">全部显示</button></div>`;
+  $('#aAll').onclick = showAll;
+}
+showIntro();
+$('#btnIntro').onclick = () => select(null);
+
+// ── 拾取 ──
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), tip = $('#tip');
+function pick(ev) {
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hits = ray.intersectObjects(allMeshes.filter(m => m.visible), false);
+  // 跳过被剖切掉的部分
+  for (const h of hits) {
+    if (clipPlanes.every(pl => pl.distanceToPoint(h.point) >= 0)) return h.object.userData.id;
+  }
+  return null;
+}
+let hoverId = null;
+renderer.domElement.addEventListener('pointermove', ev => {
+  if (ev.buttons) { tip.style.display = 'none'; return; }
+  const id = pick(ev);
+  if (hoverId && hoverId !== selected) materials[hoverId].emissive.set(0x000000);
+  hoverId = id;
+  if (id && id !== selected) materials[id].emissive.set(0x1f2a3a);
+  renderer.domElement.style.cursor = id ? 'pointer' : 'default';
+  if (id && $('#labelsOn').checked) {
+    tip.textContent = `${PARTS[id].zh}  ${PARTS[id].en}`;
+    tip.style.display = 'block'; tip.style.left = ev.clientX + 14 + 'px'; tip.style.top = ev.clientY + 10 + 'px';
+  } else tip.style.display = 'none';
+});
+renderer.domElement.addEventListener('pointerleave', () => tip.style.display = 'none');
+let down = null;
+renderer.domElement.addEventListener('pointerdown', ev => down = [ev.clientX, ev.clientY]);
+renderer.domElement.addEventListener('pointerup', ev => {
+  if (!down || Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) > 4) return;
+  select(pick(ev), true);
+});
+
+// ── 控件 ──
+$('#clip').oninput = e => { setClip(+e.target.value); $('#clipVal').textContent = (+e.target.value).toFixed(1) + ' m'; };
+$('#explode').oninput = e => {
+  const k = +e.target.value; $('#expVal').textContent = k.toFixed(1);
+  allMeshes.forEach(m => m.position.copy(m.userData.dir).multiplyScalar(k));
+};
+$('#ghostShell').onchange = e => {
+  for (const id in PARTS) if (PARTS[id].layer === 'shell') {
+    const m = materials[id]; m.transparent = e.target.checked; m.opacity = e.target.checked ? 0.18 : 1;
+    m.depthWrite = !e.target.checked; m.needsUpdate = true;
+  }
+};
+$('#halfCut').onchange = e => {
+  clipPlanes = e.target.checked ? [clipX, clipZ] : [clipX];
+  for (const id in materials) { materials[id].clippingPlanes = clipPlanes; materials[id].needsUpdate = true; }
+};
+$('#autoRot').onchange = e => controls.autoRotate = e.target.checked;
+controls.autoRotateSpeed = 0.8;
+
+// ── 视角 ──
+const VIEWS = {
+  iso:    { pos: [-42, 28, 52], tgt: [0, 0, 0] },
+  front:  { pos: [-62, 0.5, 0.01], tgt: [0, 0, 0] },
+  side:   { pos: [0, 2, 70], tgt: [0, 0, 0] },
+  top:    { pos: [0, 78, 0.01], tgt: [0, 0, 0] },
+  inside: { pos: [-10, 3, 7], tgt: [4, -3, -9] },
+};
+let tween = null;
+function goView(name) {
+  const v = VIEWS[name];
+  tween = { t: 0, p0: camera.position.clone(), p1: new THREE.Vector3(...v.pos),
+    q0: controls.target.clone(), q1: new THREE.Vector3(...v.tgt) };
+  document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === name));
+  tip.style.display = 'none';
+}
+document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => goView(b.dataset.view));
+camera.position.set(...VIEWS.iso.pos);
+controls.target.set(0, 0, 0);
+document.querySelector('[data-view="iso"]').classList.add('on');
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+renderer.setAnimationLoop(() => {
+  if (tween) {
+    tween.t = Math.min(1, tween.t + 0.035);
+    const e = 1 - Math.pow(1 - tween.t, 3);
+    camera.position.lerpVectors(tween.p0, tween.p1, e);
+    controls.target.lerpVectors(tween.q0, tween.q1, e);
+    if (tween.t >= 1) tween = null;
+  }
+  controls.update();
+  renderer.render(scene, camera);
+});
+window.__hull = { scene, camera, controls, meshesById, select, goView };
+})();
+</script>
+</body>
+</html>

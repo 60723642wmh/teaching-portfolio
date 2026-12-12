@@ -1,0 +1,2326 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>船体结构 3D 模型 · Ship Hull Structure</title>
+  <style>
+    :root {
+      --background: #0b1120;
+      --card: #111827;
+      --card-elev: #162033;
+      --card-border: #233044;
+      --foreground: #f1f5f9;
+      --muted-foreground: #94a3b8;
+      --primary: #38bdf8;
+      --primary-foreground: #082f49;
+      --secondary: #1e293b;
+      --secondary-foreground: #e2e8f0;
+      --link: #38bdf8;
+    }
+    html.light {
+      --background: #f1f5f9;
+      --card: #ffffff;
+      --card-elev: #f8fafc;
+      --card-border: #cbd5e1;
+      --foreground: #0f172a;
+      --muted-foreground: #475569;
+      --primary: #0284c7;
+      --primary-foreground: #ffffff;
+      --secondary: #e2e8f0;
+      --secondary-foreground: #0f172a;
+      --link: #0284c7;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: var(--background);
+      color: var(--foreground);
+      font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 13px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+    .app {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: 10px 14px;
+      gap: 10px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--card-border);
+      flex-shrink: 0;
+    }
+    .btn-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .btn {
+      appearance: none;
+      font: inherit;
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--card-border);
+      background: transparent;
+      color: var(--muted-foreground);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+    .btn:hover { color: var(--foreground); border-color: color-mix(in srgb, var(--foreground) 25%, var(--card-border)); }
+    .btn.is-primary {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+      font-weight: 600;
+    }
+    .btn.is-sec {
+      background: var(--secondary);
+      color: var(--secondary-foreground);
+      font-weight: 500;
+    }
+    .btn-sm { padding: 3px 8px; font-size: 12px; }
+    .main {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      gap: 12px;
+    }
+    #stageWrap {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      border-radius: 10px;
+      border: 1px solid var(--card-border);
+      overflow: hidden;
+      cursor: grab;
+      background: radial-gradient(ellipse at 50% 45%,
+        color-mix(in srgb, var(--primary) 9%, var(--card)) 0%,
+        color-mix(in srgb, var(--background) 85%, var(--card)) 100%);
+    }
+    #stageWrap:active { cursor: grabbing; }
+    #glCanvas, #hudCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #hudCanvas { pointer-events: none; }
+    .hud-top-left {
+      pointer-events: none;
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+    }
+    .hud-bottom-left {
+      pointer-events: none;
+      position: absolute;
+      bottom: 10px;
+      left: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted-foreground);
+      background: color-mix(in srgb, var(--card) 84%, transparent);
+      border: 1px solid var(--card-border);
+      padding: 4px 10px;
+      border-radius: 6px;
+      backdrop-filter: blur(6px);
+    }
+    .pill {
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: color-mix(in srgb, var(--card) 86%, transparent);
+      border: 1px solid var(--card-border);
+      backdrop-filter: blur(6px);
+    }
+    .pill-title { color: var(--foreground); font-weight: 600; }
+    .pill-sub { color: var(--muted-foreground); }
+    .cut-badge { color: var(--primary); font-weight: 600; }
+    .hidden { display: none !important; }
+
+    .sidebar {
+      width: 248px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .ctrl-block { display: flex; flex-direction: column; gap: 6px; }
+    .row-between {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .section-label {
+      color: var(--muted-foreground);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .slider-row { display: flex; align-items: center; gap: 8px; }
+    input[type="range"] {
+      width: 100%;
+      flex: 1;
+      height: 5px;
+      cursor: pointer;
+      accent-color: var(--primary);
+    }
+    .mono-readout {
+      min-width: 44px;
+      text-align: right;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      color: var(--foreground);
+    }
+    .link-btn {
+      background: none;
+      border: none;
+      padding: 0;
+      font: inherit;
+      font-size: 12px;
+      color: var(--link);
+      cursor: pointer;
+    }
+    .link-btn:hover { text-decoration: underline; }
+    #layerList { display: flex; flex-direction: column; gap: 3px; }
+    .layer-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 7px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      transition: background-color 120ms ease, opacity 120ms ease;
+    }
+    .layer-row:hover { background-color: color-mix(in srgb, var(--foreground) 7%, transparent); }
+    .layer-row.active { background-color: color-mix(in srgb, var(--primary) 16%, transparent); }
+    .layer-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+    .layer-swatch {
+      width: 11px;
+      height: 11px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+    .layer-name {
+      color: var(--foreground);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .layer-cb {
+      accent-color: var(--primary);
+      cursor: pointer;
+      flex-shrink: 0;
+      margin: 0;
+    }
+    .detail-card {
+      background: var(--card-elev);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+    }
+    .detail-head { display: flex; align-items: center; gap: 7px; }
+    .detail-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .detail-title { font-weight: 600; color: var(--foreground); }
+    .detail-en { color: var(--muted-foreground); font-size: 11px; }
+    .detail-desc { color: var(--muted-foreground); line-height: 1.55; margin: 0; }
+
+    .footer {
+      flex-shrink: 0;
+      padding-top: 6px;
+      border-top: 1px solid var(--card-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12px;
+    }
+    .footer-info { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .footer-title { font-weight: 600; color: var(--foreground); flex-shrink: 0; }
+    .footer-desc { color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .footer-hint { color: var(--muted-foreground); flex-shrink: 0; }
+    @media (max-width: 780px) {
+      .main { flex-direction: column; }
+      .sidebar { width: 100%; max-height: 220px; }
+      .footer-hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Top Control Bar -->
+    <div class="topbar">
+      <div class="btn-group">
+        <button data-view="iso" class="view-btn btn is-primary">3D 透视</button>
+        <button data-view="midship" class="view-btn btn">舯横剖</button>
+        <button data-view="profile" class="view-btn btn">中纵剖</button>
+        <button data-view="plan" class="view-btn btn">俯视图</button>
+      </div>
+
+      <div class="btn-group">
+        <button data-mode="cutaway" class="mode-btn btn is-sec">剖视</button>
+        <button data-mode="skeleton" class="mode-btn btn">纯骨架</button>
+        <button data-mode="solid" class="mode-btn btn">实体</button>
+      </div>
+
+      <div class="btn-group">
+        <button id="btnLabels" class="btn is-sec">标注</button>
+        <button id="btnSpin" class="btn">旋转</button>
+        <button id="btnTheme" class="btn" title="切换浅色/深色背景">浅色模式</button>
+        <button id="btnReset" class="btn" title="重置视角与滑块">重置</button>
+      </div>
+    </div>
+
+    <!-- Main Interactive Stage + Inspector Panel -->
+    <div class="main">
+      <!-- 3D Viewport -->
+      <div id="stageWrap">
+        <canvas id="glCanvas"></canvas>
+        <canvas id="hudCanvas"></canvas>
+
+        <div class="hud-top-left">
+          <span class="pill pill-title">180m 双壳散货船结构</span>
+          <span class="pill pill-sub">纵横混合骨架式 · 19,424 面实时渲染</span>
+        </div>
+
+        <div class="hud-bottom-left">
+          <span>Lpp 180m</span>
+          <span>·</span>
+          <span>B 32.2m</span>
+          <span>·</span>
+          <span>D 18.0m</span>
+          <span id="cutBadge" class="cut-badge hidden"></span>
+        </div>
+      </div>
+
+      <!-- Right Controls & Structural Layer Legend -->
+      <aside class="sidebar">
+        <div class="panel">
+          <div class="ctrl-block">
+            <div class="row-between">
+              <span class="section-label">实时剖切</span>
+              <div class="btn-group">
+                <button data-axis="x" class="axis-btn btn btn-sm is-primary">横剖 X</button>
+                <button data-axis="y" class="axis-btn btn btn-sm">纵剖 Y</button>
+              </div>
+            </div>
+            <div class="slider-row">
+              <input id="sliceSlider" type="range" min="0" max="100" value="100" />
+              <span id="sliceReadout" class="mono-readout">完整</span>
+            </div>
+          </div>
+
+          <div class="ctrl-block">
+            <div class="row-between">
+              <span class="section-label">爆炸分解</span>
+              <span id="explodeReadout" class="mono-readout">0%</span>
+            </div>
+            <input id="explodeSlider" type="range" min="0" max="100" value="0" />
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="row-between">
+            <span class="section-label">结构构件图层</span>
+            <button id="btnAllLayers" class="link-btn">全部显示</button>
+          </div>
+          <div id="layerList"></div>
+        </div>
+
+        <div class="detail-card">
+          <div class="detail-head">
+            <span id="cardDot" class="detail-dot"></span>
+            <div>
+              <div id="cardTitle" class="detail-title"></div>
+              <div id="cardEn" class="detail-en"></div>
+            </div>
+          </div>
+          <p id="cardDesc" class="detail-desc"></p>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Bottom Engineering Info Strip -->
+    <div class="footer">
+      <div class="footer-info">
+        <span id="infoDot" class="detail-dot"></span>
+        <span id="infoTitle" class="footer-title"></span>
+        <span id="infoDesc" class="footer-desc"></span>
+      </div>
+      <span class="footer-hint">左键旋转 · 右键(或 Shift)平移 · 滚轮缩放 · 点击标注可选中构件</span>
+    </div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. STRUCTURAL LAYER METADATA & ENGINEERING DESCRIPTIONS
+  // =========================================================================
+  const LAYERS = [
+    {
+      id: 'shell',
+      name: '外板与球鼻艏',
+      en: 'Shell Plating & Bulbous Bow',
+      color: '#3b73a5',
+      explode: [0, 0.95, 0], // port/starboard split handled per-side
+      desc: '保证船体水密性与总纵强度；球鼻艏降低兴波阻力，舭龙骨抑制横摇。'
+    },
+    {
+      id: 'keel',
+      name: '龙骨与中底桁',
+      en: 'Keel & Center/Side Girders',
+      color: '#e05a3a',
+      explode: [0, 0, -0.78],
+      desc: '全船底部纵向主脊梁，承受总纵弯曲应力、水压力与进坞坐墩反力。'
+    },
+    {
+      id: 'double_bottom',
+      name: '双层底与边舱',
+      en: 'Double Bottom & Hopper Tank',
+      color: '#d99b26',
+      explode: [0, 0, -0.40],
+      desc: '由内底板、实肋板与45°底边舱构成箱型结构，兼具抗搁浅水密与压载功能。'
+    },
+    {
+      id: 'frames',
+      name: '横肋骨与强肋框',
+      en: 'Transverse & Web Frames',
+      color: '#2da6e0',
+      explode: [0, 0, 0.0],
+      desc: '构成船体横向骨架环，每隔4档设强肋骨框，抵抗舷外静水压力与横向变形。'
+    },
+    {
+      id: 'longitudinals',
+      name: '纵骨与舷侧纵桁',
+      en: 'Longitudinals & Side Stringers',
+      color: '#28b88a',
+      explode: [0, 0.42, 0.08],
+      desc: '贯穿船长的连续纵向加强筋与舷侧纵桁，防止外板失稳并分担总纵弯矩。'
+    },
+    {
+      id: 'bulkheads',
+      name: '槽形水密舱壁',
+      en: 'Corrugated Watertight Bulkheads',
+      color: '#8c68e8',
+      explode: [0, 0, 0.34],
+      desc: '分隔货舱与机舱（含艏防撞舱壁），采用折板槽形截面提高抗弯刚度与抗沉性。'
+    },
+    {
+      id: 'deck',
+      name: '主甲板与舱口围',
+      en: 'Main Deck & Hatch Coamings',
+      color: '#738ca6',
+      explode: [0, 0, 0.72],
+      desc: '作为船体梁上翼板承受最大拉压应力；高舱口围板保证货舱风雨密并补偿开口削弱。'
+    },
+    {
+      id: 'superstructure',
+      name: '上层建筑与舵桨',
+      en: 'Superstructure, Rudder & Prop',
+      color: '#c7cfd9',
+      explode: [-0.25, 0, 1.12],
+      desc: '艉部阶梯式生活区与驾驶室提供全向视野；艉柱、四叶螺旋桨与半平衡舵负责推进与操舵。'
+    }
+  ];
+
+  // 3D engineering callouts anchored to exact ship coordinates (X=length, Y=beam, Z=height)
+  const CALLOUTS = [
+    { layer: 'shell',          label: '球鼻艏',       pos: [4.42,  0.00, 0.24], side:  1 },
+    { layer: 'bulkheads',      label: '防撞舱壁',     pos: [3.11, -0.25, 0.72], side: -1 },
+    { layer: 'deck',           label: '主甲板/舱口围', pos: [1.15,  0.46, 1.07], side:  1 },
+    { layer: 'frames',         label: '强肋骨框',     pos: [0.68, -0.84, 0.60], side: -1 },
+    { layer: 'double_bottom',  label: '双层底/内底板', pos: [0.42, -0.42, 0.21], side: -1 },
+    { layer: 'keel',           label: '中底桁/龙骨',   pos: [0.05,  0.00, 0.06], side:  0 },
+    { layer: 'bulkheads',      label: '槽形水密舱壁', pos: [-0.25, -0.22, 0.66], side: -1 },
+    { layer: 'longitudinals',  label: '舷侧纵桁',     pos: [-1.10, -0.84, 0.78], side: -1 },
+    { layer: 'shell',          label: '舭龙骨',       pos: [-0.75, -0.90, 0.12], side: -1 },
+    { layer: 'superstructure', label: '驾驶室/舵桨',   pos: [-2.85,  0.00, 1.80], side:  0 }
+  ];
+
+  // =========================================================================
+  // 2. PARAMETRIC SHIP HULL LOFTING (180m Panamax Double-Hull Cargo Ship)
+  // =========================================================================
+  // Coordinate system: X = length [-HL, +HL] (Stern -> Bow)
+  //                    Y = breadth [-HB, +HB] (Port < 0, Starboard > 0)
+  //                    Z = depth [0, ~1.12] (Baseline -> Sheer Deck)
+  const HL = 4.20;
+  const HB = 0.86;
+  const D0 = 0.94;
+  const Z_WL = 0.52;   // Design waterline
+  const Z_DB = 0.175;  // Double bottom inner bottom height
+  const Z_HOP = 0.35;  // Bilge hopper top height
+
+  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function smoothstep(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
+
+  function deckZ(u) {
+    let z = D0;
+    if (u > 0.44) {
+      const t = (u - 0.44) / 0.56;
+      z += 0.18 * t * t;
+    } else if (u < -0.55) {
+      const t = (-0.55 - u) / 0.45;
+      z += 0.06 * t * t;
+    }
+    return z;
+  }
+
+  function deckCamber(u, y, halfB) {
+    if (halfB < 0.05) return 0;
+    const r = clamp(Math.abs(y) / halfB, 0, 1);
+    return 0.032 * (1 - r * r);
+  }
+
+  function keelZ(u) {
+    if (u < -0.73) {
+      const t = clamp((-0.73 - u) / 0.27, 0, 1);
+      return 0.56 * smoothstep(t);
+    }
+    if (u > 0.86) {
+      const t = clamp((u - 0.86) / 0.14, 0, 1);
+      return 0.36 * t * t;
+    }
+    return 0.0;
+  }
+
+  function sectionParams(u) {
+    let bDeck = HB, bMid = HB, bBilge = HB, flatRatio = 0.72;
+    if (u > 0.38) {
+      const t = clamp((u - 0.38) / 0.62, 0, 1);
+      bDeck  = Math.max(0.010, HB * Math.pow(Math.max(0, 1 - Math.pow(t, 1.85)), 0.68));
+      bMid   = Math.max(0.006, HB * Math.pow(Math.max(0, 1 - Math.pow(t, 1.48)), 0.94));
+      bBilge = Math.max(0.003, HB * Math.pow(Math.max(0, 1 - Math.pow(t, 1.24)), 1.38));
+      flatRatio = 0.72 * Math.max(0, 1 - t * 1.48);
+    } else if (u < -0.42) {
+      const t = clamp((-0.42 - u) / 0.58, 0, 1);
+      bDeck  = HB * (1 - 0.26 * Math.pow(t, 1.65));
+      bMid   = HB * (1 - 0.50 * Math.pow(t, 1.42));
+      bBilge = HB * Math.max(0.045, 1 - 0.955 * Math.pow(t, 1.15));
+      flatRatio = 0.72 * Math.max(0, 1 - t * 1.65);
+    }
+    const zK = keelZ(u);
+    const zD = deckZ(u);
+    const rBilge = Math.min(0.22, (zD - zK) * 0.27, Math.max(0.025, bBilge * (1 - flatRatio) * 1.12));
+    return { bDeck, bMid, bBilge, flatRatio, zK, zD, rBilge };
+  }
+
+  // Returns [x, y, z] on the outer hull surface for u in [-1,1], v in [0,1], side in {-1, +1}
+  function hullPoint(u, v, side) {
+    const p = sectionParams(u);
+    const yFlat = p.bBilge * p.flatRatio;
+    const deadrise = 0.015 * Math.min(1, p.bBilge / (HB * 0.5));
+    let y, z;
+
+    if (v <= 0.30) {
+      const f = v / 0.30;
+      y = yFlat * f;
+      z = p.zK + deadrise * f;
+    } else if (v <= 0.58) {
+      const f = (v - 0.30) / 0.28;
+      const ang = f * Math.PI * 0.5;
+      y = yFlat + (p.bBilge - yFlat) * Math.sin(ang);
+      z = p.zK + deadrise + p.rBilge * (1 - Math.cos(ang));
+    } else {
+      const f = (v - 0.58) / 0.42;
+      const zBilgeTop = p.zK + deadrise + p.rBilge;
+      z = zBilgeTop + (p.zD - zBilgeTop) * f;
+      const om = 1 - f;
+      y = om * om * p.bBilge + 2 * om * f * p.bMid + f * f * p.bDeck;
+    }
+    return [u * HL, y * side, z];
+  }
+
+  // Exact inverse lookup: given station u and height z, returns positive half-breadth y
+  function hullHalfBreadthAtZ(u, zTarget) {
+    const p = sectionParams(u);
+    if (zTarget <= p.zK) return 0;
+    if (zTarget >= p.zD) return p.bDeck;
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 14; i++) {
+      const mid = 0.5 * (lo + hi);
+      if (hullPoint(u, mid, 1)[2] < zTarget) lo = mid;
+      else hi = mid;
+    }
+    return hullPoint(u, 0.5 * (lo + hi), 1)[1];
+  }
+
+  // Exact bottom height z at given station u and transverse |y|
+  function hullBottomZAtY(u, absY) {
+    const p = sectionParams(u);
+    if (absY <= 0.001) return p.zK;
+    if (absY >= p.bDeck) return p.zD;
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 14; i++) {
+      const mid = 0.5 * (lo + hi);
+      if (hullPoint(u, mid, 1)[1] < absY) lo = mid;
+      else hi = mid;
+    }
+    return hullPoint(u, 0.5 * (lo + hi), 1)[2];
+  }
+
+  // =========================================================================
+  // 3. MESH & LINE BUFFER BUILDER
+  // =========================================================================
+  function hexToRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
+  }
+
+  function shadeColor(c, mul) {
+    return [clamp(c[0] * mul, 0, 1), clamp(c[1] * mul, 0, 1), clamp(c[2] * mul, 0, 1)];
+  }
+
+  function sub3(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+  function cross3(a, b) {
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  }
+  function norm3(a) {
+    const l = Math.hypot(a[0], a[1], a[2]);
+    return l > 1e-8 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 0, 1];
+  }
+
+  class MeshBuilder {
+    constructor() {
+      this.pos = [];
+      this.norm = [];
+      this.col = [];
+      this.lPos = [];
+      this.lCol = [];
+    }
+
+    addLine(a, b, c) {
+      this.lPos.push(a[0], a[1], a[2], b[0], b[1], b[2]);
+      this.lCol.push(c[0], c[1], c[2], c[0], c[1], c[2]);
+    }
+
+    addTri(a, b, c, color, na, nb, nc) {
+      let n0 = na, n1 = nb, n2 = nc;
+      if (!n0) {
+        const cr = cross3(sub3(b, a), sub3(c, a));
+        const len = Math.hypot(cr[0], cr[1], cr[2]);
+        if (len < 1e-9) return;
+        n0 = n1 = n2 = [cr[0] / len, cr[1] / len, cr[2] / len];
+      }
+      this.pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      this.norm.push(n0[0], n0[1], n0[2], n1[0], n1[1], n1[2], n2[0], n2[1], n2[2]);
+      this.col.push(color[0], color[1], color[2], color[0], color[1], color[2], color[0], color[1], color[2]);
+    }
+
+    addQuad(a, b, c, d, color, edgeColor, na, nb, nc, nd) {
+      this.addTri(a, b, c, color, na, nb, nc);
+      this.addTri(a, c, d, color, na, nc, nd);
+      if (edgeColor) {
+        this.addLine(a, b, edgeColor);
+        this.addLine(b, c, edgeColor);
+        this.addLine(c, d, edgeColor);
+        this.addLine(d, a, edgeColor);
+      }
+    }
+
+    addBox(x0, x1, y0, y1, z0, z1, color, edgeColor) {
+      const p000 = [x0, y0, z0], p100 = [x1, y0, z0], p110 = [x1, y1, z0], p010 = [x0, y1, z0];
+      const p001 = [x0, y0, z1], p101 = [x1, y0, z1], p111 = [x1, y1, z1], p011 = [x0, y1, z1];
+      this.addQuad(p000, p010, p110, p100, color);
+      this.addQuad(p001, p101, p111, p011, color);
+      this.addQuad(p000, p100, p101, p001, color);
+      this.addQuad(p010, p011, p111, p110, color);
+      this.addQuad(p000, p001, p011, p010, color);
+      this.addQuad(p100, p110, p111, p101, color);
+      if (edgeColor) {
+        this.addLine(p000, p100, edgeColor); this.addLine(p100, p110, edgeColor);
+        this.addLine(p110, p010, edgeColor); this.addLine(p010, p000, edgeColor);
+        this.addLine(p001, p101, edgeColor); this.addLine(p101, p111, edgeColor);
+        this.addLine(p111, p011, edgeColor); this.addLine(p011, p001, edgeColor);
+        this.addLine(p000, p001, edgeColor); this.addLine(p100, p101, edgeColor);
+        this.addLine(p110, p111, edgeColor); this.addLine(p010, p011, edgeColor);
+      }
+    }
+
+    // Thickened planar ribbon along two edge curves (outerPts[], innerPts[])
+    addExtrudedRibbon(outerPts, innerPts, dxHalf, color, edgeColor) {
+      const n = outerPts.length;
+      for (let i = 0; i < n - 1; i++) {
+        const o0 = outerPts[i], o1 = outerPts[i + 1];
+        const i0 = innerPts[i], i1 = innerPts[i + 1];
+        const o0a = [o0[0] - dxHalf, o0[1], o0[2]], o0b = [o0[0] + dxHalf, o0[1], o0[2]];
+        const o1a = [o1[0] - dxHalf, o1[1], o1[2]], o1b = [o1[0] + dxHalf, o1[1], o1[2]];
+        const i0a = [i0[0] - dxHalf, i0[1], i0[2]], i0b = [i0[0] + dxHalf, i0[1], i0[2]];
+        const i1a = [i1[0] - dxHalf, i1[1], i1[2]], i1b = [i1[0] + dxHalf, i1[1], i1[2]];
+        // Aft & Fwd faces
+        this.addQuad(o0a, o1a, i1a, i0a, color);
+        this.addQuad(o0b, i0b, i1b, o1b, color);
+        // Inner flange face
+        this.addQuad(i0a, i1a, i1b, i0b, shadeColor(color, 1.08));
+        // Outer edge face
+        this.addQuad(o0a, o0b, o1b, o1a, shadeColor(color, 0.92));
+        if (edgeColor) {
+          this.addLine(i0a, i1a, edgeColor);
+          this.addLine(i0b, i1b, edgeColor);
+          this.addLine(o0a, o1a, edgeColor);
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // 4. BUILD ALL 8 NAVAL STRUCTURAL LAYERS
+  // =========================================================================
+  function buildShipGeometry() {
+    const meshes = {};
+    // We split 'shell' into starboard, portKeep, and portCutaway so cutaway/explode work cleanly!
+    const keys = [
+      'shell_stbd', 'shell_port_keep', 'shell_port_cut',
+      'keel', 'double_bottom', 'frames',
+      'longitudinals_stbd', 'longitudinals_port',
+      'bulkheads', 'deck', 'superstructure'
+    ];
+    for (const k of keys) meshes[k] = new MeshBuilder();
+
+    const cTopside   = hexToRgb('#356796');
+    const cBoot      = hexToRgb('#24384d');
+    const cAntifoul  = hexToRgb('#a83e36');
+    const cShellEdge = [0.12, 0.20, 0.30];
+
+    const cKeel      = hexToRgb('#e05a3a');
+    const cKeelEdge  = [0.48, 0.14, 0.08];
+
+    const cDB        = hexToRgb('#d99b26');
+    const cDBFloor   = hexToRgb('#c4831a');
+    const cDBEdge    = [0.46, 0.30, 0.04];
+
+    const cFrame     = hexToRgb('#2da6e0');
+    const cWebFrame  = hexToRgb('#1a75c7');
+    const cFrameEdge = [0.06, 0.25, 0.42];
+
+    const cLong      = hexToRgb('#28b88a');
+    const cLongEdge  = [0.06, 0.36, 0.26];
+
+    const cBhd       = hexToRgb('#8c68e8');
+    const cBhdStool  = hexToRgb('#6f4fd1');
+    const cBhdEdge   = [0.24, 0.14, 0.46];
+
+    const cDeck      = hexToRgb('#6c849c');
+    const cCoaming   = hexToRgb('#c86843');
+    const cDeckEdge  = [0.22, 0.29, 0.36];
+
+    const cSuper     = hexToRgb('#d5dde6');
+    const cWindow    = hexToRgb('#1b2838');
+    const cFunnel    = hexToRgb('#d94a38');
+    const cProp      = hexToRgb('#cfa03e');
+    const cSuperEdge = [0.35, 0.42, 0.50];
+
+    // -----------------------------------------------------------------------
+    // A. OUTER SHELL PLATING (Starboard + Port Keep + Port Cutaway) + BULBOUS BOW + BILGE KEELS
+    // -----------------------------------------------------------------------
+    const NU = 56, NV = 18;
+    for (const side of [1, -1]) {
+      const grid = [];
+      for (let iu = 0; iu <= NU; iu++) {
+        const u = -1 + 2 * (iu / NU);
+        const col = [];
+        for (let iv = 0; iv <= NV; iv++) {
+          col.push(hullPoint(u, iv / NV, side));
+        }
+        grid.push(col);
+      }
+
+      // Smooth vertex normals on lofted grid
+      const norms = [];
+      for (let iu = 0; iu <= NU; iu++) {
+        const col = [];
+        for (let iv = 0; iv <= NV; iv++) {
+          const pu0 = grid[Math.max(0, iu - 1)][iv];
+          const pu1 = grid[Math.min(NU, iu + 1)][iv];
+          const pv0 = grid[iu][Math.max(0, iv - 1)];
+          const pv1 = grid[iu][Math.min(NV, iv + 1)];
+          const du = sub3(pu1, pu0);
+          const dv = sub3(pv1, pv0);
+          const n = norm3(side > 0 ? cross3(dv, du) : cross3(du, dv));
+          col.push(n);
+        }
+        norms.push(col);
+      }
+
+      for (let iu = 0; iu < NU; iu++) {
+        const uMid = -1 + 2 * ((iu + 0.5) / NU);
+        for (let iv = 0; iv < NV; iv++) {
+          const vMid = (iv + 0.5) / NV;
+          const p00 = grid[iu][iv],     p10 = grid[iu + 1][iv];
+          const p11 = grid[iu + 1][iv + 1], p01 = grid[iu][iv + 1];
+          const n00 = norms[iu][iv],    n10 = norms[iu + 1][iv];
+          const n11 = norms[iu + 1][iv + 1], n01 = norms[iu][iv + 1];
+          const zMid = 0.25 * (p00[2] + p10[2] + p11[2] + p01[2]);
+
+          let col = cTopside;
+          if (zMid < Z_WL - 0.04) col = cAntifoul;
+          else if (zMid < Z_WL + 0.03) col = cBoot;
+
+          // Port cutaway window exposes internal cargo holds & frames
+          const isPortCut = (side === -1) && (uMid > -0.50 && uMid < 0.66) && (vMid > 0.36);
+          const mb = side === 1 ? meshes.shell_stbd : (isPortCut ? meshes.shell_port_cut : meshes.shell_port_keep);
+
+          if (side > 0) {
+            mb.addTri(p00, p01, p11, col, n00, n01, n11);
+            mb.addTri(p00, p11, p10, col, n00, n11, n10);
+          } else {
+            mb.addTri(p00, p11, p01, col, n00, n11, n01);
+            mb.addTri(p00, p10, p11, col, n00, n10, n11);
+          }
+
+          // Subtle hull plate seams (transverse every 4 stations, sheer & waterline strakes)
+          if (iu % 4 === 0) mb.addLine(p00, p01, cShellEdge);
+          if (iv === NV - 1) mb.addLine(p01, p11, cShellEdge);
+          if (iv === 10) mb.addLine(p00, p10, cShellEdge);
+        }
+      }
+
+      // Bilge Keel (舭龙骨) along parallel midbody
+      const bkMesh = side === 1 ? meshes.shell_stbd : meshes.shell_port_keep;
+      const bkSteps = 16;
+      for (let i = 0; i < bkSteps; i++) {
+        const ua = lerp(-0.42, 0.36, i / bkSteps);
+        const ub = lerp(-0.42, 0.36, (i + 1) / bkSteps);
+        const p0 = hullPoint(ua, 0.44, side);
+        const p1 = hullPoint(ub, 0.44, side);
+        const ext = 0.095;
+        const q0 = [p0[0], p0[1] + side * ext * 0.72, p0[2] - ext * 0.68];
+        const q1 = [p1[0], p1[1] + side * ext * 0.72, p1[2] - ext * 0.68];
+        bkMesh.addQuad(p0, p1, q1, q0, shadeColor(cAntifoul, 0.85), cShellEdge);
+      }
+    }
+
+    // Transom Stern Plate (方艉封板 — split port/starboard for symmetric explode)
+    {
+      for (const side of [1, -1]) {
+        const mb = side === 1 ? meshes.shell_stbd : meshes.shell_port_keep;
+        for (let iv = 0; iv < NV; iv++) {
+          const p0 = hullPoint(-1, iv / NV, side);
+          const p1 = hullPoint(-1, (iv + 1) / NV, side);
+          const c0 = [-HL, 0, p0[2]];
+          const c1 = [-HL, 0, p1[2]];
+          const col = (p0[2] < Z_WL) ? cAntifoul : cTopside;
+          if (side > 0) mb.addQuad(c0, p0, p1, c1, col);
+          else          mb.addQuad(p0, c0, c1, p1, col);
+        }
+      }
+    }
+
+    // Bulbous Bow (球鼻艏 — split port/starboard cleanly along centerline for explode)
+    {
+      const nbU = 14, nbT = 16;
+      const bx0 = 0.84 * HL, bx1 = 1.075 * HL;
+      const bzC = 0.24, rxMax = 0.175, rzMax = 0.185;
+      const bGrid = [];
+      for (let i = 0; i <= nbU; i++) {
+        const s = i / nbU;
+        const x = lerp(bx0, bx1, s);
+        const radScale = Math.sin(Math.pow(s, 0.72) * Math.PI);
+        const ry = rxMax * Math.max(0.002, radScale) * (1 - 0.15 * s);
+        const rz = rzMax * Math.max(0.002, radScale);
+        const zc = bzC + 0.04 * s;
+        const ring = [];
+        for (let j = 0; j <= nbT; j++) {
+          const ang = (j / nbT) * Math.PI * 2;
+          ring.push([x, Math.sin(ang) * ry, Math.max(0.02, zc + Math.cos(ang) * rz)]);
+        }
+        bGrid.push(ring);
+      }
+      for (let i = 0; i < nbU; i++) {
+        for (let j = 0; j < nbT; j++) {
+          const p00 = bGrid[i][j], p10 = bGrid[i + 1][j];
+          const p11 = bGrid[i + 1][j + 1], p01 = bGrid[i][j + 1];
+          const c = (0.25 * (p00[2] + p10[2] + p11[2] + p01[2]) < Z_WL - 0.05) ? cAntifoul : cBoot;
+          const mb = (j < nbT / 2) ? meshes.shell_stbd : meshes.shell_port_keep;
+          mb.addQuad(p00, p01, p11, p10, c);
+        }
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // B. KEEL, CENTER GIRDER (中底桁), SIDE GIRDERS (旁底桁) & STEM/SKEG SPINE
+    // -----------------------------------------------------------------------
+    {
+      const mb = meshes.keel;
+      const segs = 40;
+      const uStart = -0.82, uEnd = 0.90;
+      // Flat Plate Keel (平板龙骨) + Center Girder (中底桁)
+      for (let i = 0; i < segs; i++) {
+        const u0 = lerp(uStart, uEnd, i / segs);
+        const u1 = lerp(uStart, uEnd, (i + 1) / segs);
+        const x0 = u0 * HL, x1 = u1 * HL;
+        const zk0 = keelZ(u0), zk1 = keelZ(u1);
+        const zt0 = Math.max(zk0 + 0.05, Math.min(Z_DB, deckZ(u0) - 0.05));
+        const zt1 = Math.max(zk1 + 0.05, Math.min(Z_DB, deckZ(u1) - 0.05));
+        const wK = 0.085 * Math.min(1, hullHalfBreadthAtZ(u0, zk0 + 0.06) / 0.14);
+
+        // Flat keel flange plate
+        mb.addBox(x0, x1, -wK, wK, zk0 - 0.014, zk0 + 0.012, shadeColor(cKeel, 0.86), cKeelEdge);
+        // Center vertical keel web plate
+        const tW = 0.018;
+        const a0 = [x0, -tW, zk0], a1 = [x1, -tW, zk1], a2 = [x1, -tW, zt1], a3 = [x0, -tW, zt0];
+        const b0 = [x0,  tW, zk0], b1 = [x1,  tW, zk1], b2 = [x1,  tW, zt1], b3 = [x0,  tW, zt0];
+        mb.addQuad(a0, a1, a2, a3, cKeel, cKeelEdge);
+        mb.addQuad(b0, b3, b2, b1, cKeel, cKeelEdge);
+        mb.addQuad(a3, a2, b2, b3, shadeColor(cKeel, 1.12));
+      }
+
+      // Stem Bar (艏柱) curving from forefoot up to bow sheer
+      for (let i = 0; i < 10; i++) {
+        const u0 = lerp(0.86, 1.0, i / 10);
+        const u1 = lerp(0.86, 1.0, (i + 1) / 10);
+        const z0 = lerp(keelZ(0.86), deckZ(1.0), i / 10);
+        const z1 = lerp(keelZ(0.86), deckZ(1.0), (i + 1) / 10);
+        const x0 = u0 * HL, x1 = u1 * HL;
+        const t = 0.022;
+        mb.addQuad([x0 - 0.09, -t, z0], [x0, -t, z0], [x1, -t, z1], [x1 - 0.09, -t, z1], cKeel, cKeelEdge);
+        mb.addQuad([x0 - 0.09,  t, z0], [x1 - 0.09,  t, z1], [x1,  t, z1], [x0,  t, z0], cKeel, cKeelEdge);
+        mb.addQuad([x0, -t, z0], [x0, t, z0], [x1, t, z1], [x1, -t, z1], shadeColor(cKeel, 1.15));
+      }
+
+      // Side Girders (旁底桁) at y = ±0.26 and ±0.50 inside the double bottom
+      for (const yOff of [-0.50, -0.26, 0.26, 0.50]) {
+        for (let i = 0; i < 32; i++) {
+          const u0 = lerp(-0.68, 0.72, i / 32);
+          const u1 = lerp(-0.68, 0.72, (i + 1) / 32);
+          const hb0 = hullHalfBreadthAtZ(u0, Z_DB);
+          const hb1 = hullHalfBreadthAtZ(u1, Z_DB);
+          if (Math.abs(yOff) > hb0 - 0.06 || Math.abs(yOff) > hb1 - 0.06) continue;
+          const zb0 = hullBottomZAtY(u0, Math.abs(yOff));
+          const zb1 = hullBottomZAtY(u1, Math.abs(yOff));
+          if (zb0 >= Z_DB - 0.02 || zb1 >= Z_DB - 0.02) continue;
+          const x0 = u0 * HL, x1 = u1 * HL, t = 0.011;
+          mb.addQuad([x0, yOff - t, zb0], [x1, yOff - t, zb1], [x1, yOff - t, Z_DB], [x0, yOff - t, Z_DB], shadeColor(cKeel, 0.92), cKeelEdge);
+          mb.addQuad([x0, yOff + t, zb0], [x0, yOff + t, Z_DB], [x1, yOff + t, Z_DB], [x1, yOff + t, zb1], shadeColor(cKeel, 0.92), cKeelEdge);
+          mb.addQuad([x0, yOff - t, Z_DB], [x1, yOff - t, Z_DB], [x1, yOff + t, Z_DB], [x0, yOff + t, Z_DB], shadeColor(cKeel, 1.1));
+        }
+      }
+
+      // Stern Skeg (艉呆木) supporting propeller shaft & rudder
+      mb.addBox(-0.92 * HL, -0.68 * HL, -0.045, 0.045, 0.06, 0.42, shadeColor(cKeel, 0.85), cKeelEdge);
+    }
+
+    // -----------------------------------------------------------------------
+    // C. DOUBLE BOTTOM: INNER BOTTOM PLATING (内底板), SOLID FLOORS (实肋板) & HOPPER TANKS (底边舱)
+    // -----------------------------------------------------------------------
+    {
+      const mb = meshes.double_bottom;
+      const segs = 36;
+      // Inner Bottom Plating (Tank Top) with an intentional inspection window on Port Hold #2 so cellular grid shows!
+      for (let i = 0; i < segs; i++) {
+        const u0 = lerp(-0.72, 0.75, i / segs);
+        const u1 = lerp(-0.72, 0.75, (i + 1) / segs);
+        const uMid = 0.5 * (u0 + u1);
+        const x0 = u0 * HL, x1 = u1 * HL;
+        const yHop0 = Math.max(0.05, hullHalfBreadthAtZ(u0, Z_DB) - 0.14);
+        const yHop1 = Math.max(0.05, hullHalfBreadthAtZ(u1, Z_DB) - 0.14);
+        const ySide0 = hullHalfBreadthAtZ(u0, Z_HOP);
+        const ySide1 = hullHalfBreadthAtZ(u1, Z_HOP);
+
+        // Starboard inner bottom (full)
+        mb.addQuad([x0, 0, Z_DB], [x1, 0, Z_DB], [x1, yHop1, Z_DB], [x0, yHop0, Z_DB], cDB, cDBEdge);
+        // Port inner bottom (leave an inspection cutaway in Hold #2 u in [0.02, 0.28] to expose double-bottom girders!)
+        const isInspectionCut = (uMid > 0.02 && uMid < 0.28);
+        if (!isInspectionCut) {
+          mb.addQuad([x0, -yHop0, Z_DB], [x1, -yHop1, Z_DB], [x1, 0, Z_DB], [x0, 0, Z_DB], cDB, cDBEdge);
+        }
+
+        // Bilge Hopper Sloped Plates (底边舱45°斜板) on both sides (cut away in Hold #2 port too)
+        if (ySide0 > yHop0 + 0.04 && ySide1 > yHop1 + 0.04) {
+          mb.addQuad([x0, yHop0, Z_DB], [x1, yHop1, Z_DB], [x1, ySide1, Z_HOP], [x0, ySide0, Z_HOP], shadeColor(cDB, 0.92), cDBEdge);
+          if (!isInspectionCut) {
+            mb.addQuad([x0, -ySide0, Z_HOP], [x1, -ySide1, Z_HOP], [x1, -yHop1, Z_DB], [x0, -yHop0, Z_DB], shadeColor(cDB, 0.92), cDBEdge);
+          }
+        }
+      }
+
+      // Solid Floors (实肋板) inside double bottom at every frame station
+      const nFloors = 24;
+      for (let i = 0; i <= nFloors; i++) {
+        const u = lerp(-0.70, 0.74, i / nFloors);
+        const x = u * HL;
+        const maxY = hullHalfBreadthAtZ(u, Z_DB);
+        if (maxY < 0.08) continue;
+        const strips = 8;
+        for (const side of [-1, 1]) {
+          for (let j = 0; j < strips; j++) {
+            const ya = (j / strips) * maxY;
+            const yb = ((j + 1) / strips) * maxY;
+            const za = Math.min(Z_DB, hullBottomZAtY(u, ya));
+            const zb = Math.min(Z_DB, hullBottomZAtY(u, yb));
+            if (Z_DB - Math.min(za, zb) < 0.015) continue;
+            const p0 = [x, side * ya, za], p1 = [x, side * yb, zb];
+            const p2 = [x, side * yb, Z_DB], p3 = [x, side * ya, Z_DB];
+            if (side > 0) mb.addQuad(p0, p1, p2, p3, cDBFloor, j % 2 === 0 ? cDBEdge : null);
+            else          mb.addQuad(p0, p3, p2, p1, cDBFloor, j % 2 === 0 ? cDBEdge : null);
+          }
+        }
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // D. TRANSVERSE FRAMES (横肋骨), WEB FRAMES (强肋框) & DECK BEAMS (甲板横梁)
+    // -----------------------------------------------------------------------
+    const HATCHES = [
+      { u0: -0.40, u1: -0.12, hw: 0.50 }, // Hold 3 (Aft)
+      { u0:  0.00, u1:  0.28, hw: 0.50 }, // Hold 2 (Mid)
+      { u0:  0.40, u1:  0.66, hw: 0.40 }  // Hold 1 (Fwd)
+    ];
+
+    {
+      const mb = meshes.frames;
+      const nFrames = 26;
+      for (let fi = 0; fi <= nFrames; fi++) {
+        const u = lerp(-0.92, 0.92, fi / nFrames);
+        const isWeb = (fi % 4 === 0);
+        const webDepth = isWeb ? 0.105 : 0.058;
+        const halfThick = isWeb ? 0.019 : 0.010;
+        const col = isWeb ? cWebFrame : cFrame;
+        const x = u * HL;
+
+        // Side & bottom transverse frame curves for both Port and Starboard
+        for (const side of [-1, 1]) {
+          const outer = [], inner = [];
+          const nPts = 14;
+          const vStart = (u > -0.70 && u < 0.74) ? 0.44 : 0.02;
+          for (let j = 0; j <= nPts; j++) {
+            const v = lerp(vStart, 1.0, j / nPts);
+            const pt = hullPoint(u, v, side);
+            const ptA = hullPoint(u, Math.max(0, v - 0.02), side);
+            const ptB = hullPoint(u, Math.min(1, v + 0.02), side);
+            const ty = ptB[1] - ptA[1], tz = ptB[2] - ptA[2];
+            // Inward cross-section normal
+            const nLen = Math.hypot(ty, tz) || 1;
+            let ny = -side * (tz / nLen);
+            let nz =  side * (ty / nLen);
+            // Make sure normal points inward toward centerline/up
+            if (ny * side > 0 && v > 0.45) { ny = -ny; nz = -nz; }
+            const dLocal = webDepth * (j === 0 || j === nPts ? 1.35 : 1.0); // Bilge & beam brackets!
+            const ix = pt[0];
+            const iy = side * Math.max(0, Math.abs(pt[1]) - Math.abs(ny * dLocal));
+            const iz = Math.min(deckZ(u) - 0.015, pt[2] + nz * dLocal);
+            outer.push(pt);
+            inner.push([ix, iy, iz]);
+          }
+          mb.addExtrudedRibbon(outer, inner, halfThick, col, isWeb ? cFrameEdge : null);
+        }
+
+        // Deck Transverse Beam (甲板横梁) — full span or hatch-side half-beams
+        const bD = sectionParams(u).bDeck;
+        const zD = deckZ(u);
+        const beamH = isWeb ? 0.062 : 0.036;
+        let hatchW = 0;
+        for (const h of HATCHES) {
+          if (u > h.u0 && u < h.u1) { hatchW = h.hw; break; }
+        }
+        if (hatchW === 0) {
+          // Full continuous beam across breadth
+          mb.addBox(x - halfThick, x + halfThick, -bD + 0.02, bD - 0.02, zD - beamH, zD - 0.005, col, cFrameEdge);
+        } else {
+          // Port & Starboard half-beams framing the cargo hatchway
+          if (bD > hatchW + 0.04) {
+            mb.addBox(x - halfThick, x + halfThick,  hatchW,  bD - 0.02, zD - beamH, zD - 0.005, col, cFrameEdge);
+            mb.addBox(x - halfThick, x + halfThick, -bD + 0.02, -hatchW, zD - beamH, zD - 0.005, col, cFrameEdge);
+          }
+        }
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // E. LONGITUDINALS & SIDE STRINGERS (纵骨、舷侧纵桁与甲板纵桁)
+    // -----------------------------------------------------------------------
+    {
+      const nSeg = 36;
+      const stringerLevels = [0.46, 0.64, 0.80]; // 3 continuous side stringers!
+      for (const side of [-1, 1]) {
+        const mb = side === 1 ? meshes.longitudinals_stbd : meshes.longitudinals_port;
+
+        // Side Stringers (舷侧纵桁) hugging hull contour
+        for (const zLev of stringerLevels) {
+          const sW = 0.072, sT = 0.016;
+          for (let i = 0; i < nSeg; i++) {
+            const u0 = lerp(-0.88, 0.90, i / nSeg);
+            const u1 = lerp(-0.88, 0.90, (i + 1) / nSeg);
+            const z0 = zLev + (deckZ(u0) - D0) * 0.65;
+            const z1 = zLev + (deckZ(u1) - D0) * 0.65;
+            if (z0 <= keelZ(u0) + 0.05 || z1 <= keelZ(u1) + 0.05) continue;
+            const y0 = hullHalfBreadthAtZ(u0, z0);
+            const y1 = hullHalfBreadthAtZ(u1, z1);
+            if (y0 < 0.06 || y1 < 0.06) continue;
+            const x0 = u0 * HL, x1 = u1 * HL;
+            const yi0 = Math.max(0, y0 - sW), yi1 = Math.max(0, y1 - sW);
+            const o0 = [x0, side * y0, z0],  o1 = [x1, side * y1, z1];
+            const n0 = [x0, side * yi0, z0], n1 = [x1, side * yi1, z1];
+            const o0b = [x0, side * y0, z0 - sT],  o1b = [x1, side * y1, z1 - sT];
+            const n0b = [x0, side * yi0, z0 - sT], n1b = [x1, side * yi1, z1 - sT];
+            mb.addQuad(o0, o1, n1, n0, cLong, cLongEdge);
+            mb.addQuad(o0b, n0b, n1b, o1b, shadeColor(cLong, 0.85));
+            mb.addQuad(n0, n1, n1b, n0b, shadeColor(cLong, 1.12), cLongEdge);
+          }
+        }
+
+        // Deck Hatch-Side Longitudinal Girders (舱口纵桁)
+        for (let i = 0; i < 28; i++) {
+          const u0 = lerp(-0.74, 0.76, i / 28);
+          const u1 = lerp(-0.74, 0.76, (i + 1) / 28);
+          const yG = 0.50;
+          if (sectionParams(u0).bDeck < yG + 0.06 || sectionParams(u1).bDeck < yG + 0.06) continue;
+          const z0 = deckZ(u0) + deckCamber(u0, yG, sectionParams(u0).bDeck);
+          const z1 = deckZ(u1) + deckCamber(u1, yG, sectionParams(u1).bDeck);
+          const x0 = u0 * HL, x1 = u1 * HL;
+          const hG = 0.075, tG = 0.015;
+          mb.addBox(x0, x1, side * yG - tG, side * yG + tG, Math.min(z0, z1) - hG, Math.min(z0, z1) - 0.005, shadeColor(cLong, 1.08), cLongEdge);
+        }
+
+        // Bottom Longitudinals (船底纵骨) inside double bottom
+        for (const yL of [0.13, 0.38]) {
+          for (let i = 0; i < 26; i++) {
+            const u0 = lerp(-0.62, 0.66, i / 26);
+            const u1 = lerp(-0.62, 0.66, (i + 1) / 26);
+            if (hullHalfBreadthAtZ(u0, 0.06) < yL + 0.04 || hullHalfBreadthAtZ(u1, 0.06) < yL + 0.04) continue;
+            const z0 = hullBottomZAtY(u0, yL);
+            const z1 = hullBottomZAtY(u1, yL);
+            mb.addBox(u0 * HL, u1 * HL, side * yL - 0.008, side * yL + 0.008, Math.max(z0, z1), Math.max(z0, z1) + 0.048, shadeColor(cLong, 0.92));
+          }
+        }
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // F. WATERTIGHT TRANSVERSE BULKHEADS (水密横舱壁 & 槽形折板舱壁)
+    // -----------------------------------------------------------------------
+    {
+      const mb = meshes.bulkheads;
+      const bhdDefs = [
+        { u: -0.74, corrugated: false }, // Aftpeak / Engine Room Aft
+        { u: -0.46, corrugated: true  }, // Engine Room Forward Bulkhead
+        { u: -0.06, corrugated: true  }, // Cargo Hold 2/3 Bulkhead
+        { u:  0.34, corrugated: true  }, // Cargo Hold 1/2 Bulkhead
+        { u:  0.74, corrugated: false }  // Collision Bulkhead (防撞舱壁)
+      ];
+
+      for (const bd of bhdDefs) {
+        const u = bd.u;
+        const xBase = u * HL;
+        const zBot = (u > -0.72 && u < 0.72) ? Z_DB : keelZ(u);
+        const zTop = deckZ(u);
+        const nySteps = bd.corrugated ? 22 : 12;
+        const nzSteps = 8;
+
+        // Optional Lower Stool (下墩座) for corrugated cargo bulkheads
+        const zCorrStart = bd.corrugated ? zBot + 0.13 : zBot;
+        if (bd.corrugated) {
+          const ySt = hullHalfBreadthAtZ(u, zCorrStart) - 0.02;
+          const xSw = 0.085, xTw = 0.042;
+          // Forward & Aft sloped stool faces
+          mb.addQuad([xBase - xSw, -ySt, zBot], [xBase - xSw, ySt, zBot], [xBase - xTw, ySt, zCorrStart], [xBase - xTw, -ySt, zCorrStart], cBhdStool, cBhdEdge);
+          mb.addQuad([xBase + xSw, ySt, zBot], [xBase + xSw, -ySt, zBot], [xBase + xTw, -ySt, zCorrStart], [xBase + xTw, ySt, zCorrStart], cBhdStool, cBhdEdge);
+          mb.addQuad([xBase - xTw, -ySt, zCorrStart], [xBase - xTw, ySt, zCorrStart], [xBase + xTw, ySt, zCorrStart], [xBase + xTw, -ySt, zCorrStart], shadeColor(cBhdStool, 1.1));
+        }
+
+        // Corrugated or flat vertical watertight bulkhead panels trimmed cleanly to hull!
+        for (let iz = 0; iz < nzSteps; iz++) {
+          const z0 = lerp(zCorrStart, zTop, iz / nzSteps);
+          const z1 = lerp(zCorrStart, zTop, (iz + 1) / nzSteps);
+          const hb0 = hullHalfBreadthAtZ(u, z0) - 0.01;
+          const hb1 = hullHalfBreadthAtZ(u, z1) - 0.01;
+          for (let iy = 0; iy < nySteps; iy++) {
+            const fy0 = -1 + 2 * (iy / nySteps);
+            const fy1 = -1 + 2 * ((iy + 1) / nySteps);
+            const y00 = fy0 * hb0, y10 = fy1 * hb0;
+            const y01 = fy0 * hb1, y11 = fy1 * hb1;
+
+            // Trapezoidal corrugation offset in X
+            const corr = (idx) => {
+              if (!bd.corrugated) return 0;
+              const m = idx % 4;
+              return (m === 0 || m === 1) ? -0.042 : 0.042;
+            };
+            const dx0 = corr(iy), dx1 = corr(iy + 1);
+            const tHalf = 0.008;
+            const shade = (bd.corrugated && (iy % 2 === 1)) ? shadeColor(cBhd, 0.88) : cBhd;
+
+            const p00 = [xBase + dx0, y00, z0], p10 = [xBase + dx1, y10, z0];
+            const p11 = [xBase + dx1, y11, z1], p01 = [xBase + dx0, y01, z1];
+            mb.addQuad(p00, p10, p11, p01, shade);
+            // Vertical corrugation crease lines
+            if (iz === 0 || iz === nzSteps - 1 || bd.corrugated) {
+              mb.addLine(p00, p01, cBhdEdge);
+            }
+            if (iz === nzSteps - 1) mb.addLine(p01, p11, cBhdEdge);
+            // Subtle thickness lip at top
+            if (iz === nzSteps - 1) {
+              mb.addQuad(
+                [p01[0] - tHalf, p01[1], p01[2]],
+                [p11[0] - tHalf, p11[1], p11[2]],
+                [p11[0] + tHalf, p11[1], p11[2]],
+                [p01[0] + tHalf, p01[1], p01[2]],
+                shadeColor(cBhd, 1.15)
+              );
+            }
+          }
+        }
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // G. MAIN WEATHER DECK (主甲板), HATCH COAMINGS (舱口围板) & FORECASTLE (艏楼)
+    // -----------------------------------------------------------------------
+    {
+      const mb = meshes.deck;
+      const nDeckU = 48;
+      const deckT = 0.018;
+
+      function addDeckStrip(u0, u1, yIn0, yOut0, yIn1, yOut1, side, zExtra = 0) {
+        const x0 = u0 * HL, x1 = u1 * HL;
+        const b0 = sectionParams(u0).bDeck, b1 = sectionParams(u1).bDeck;
+        const z0i = deckZ(u0) + deckCamber(u0, yIn0, b0) + zExtra;
+        const z0o = deckZ(u0) + deckCamber(u0, yOut0, b0) + zExtra;
+        const z1i = deckZ(u1) + deckCamber(u1, yIn1, b1) + zExtra;
+        const z1o = deckZ(u1) + deckCamber(u1, yOut1, b1) + zExtra;
+        const a = [x0, side * yIn0, z0i],  b = [x1, side * yIn1, z1i];
+        const c = [x1, side * yOut1, z1o], d = [x0, side * yOut0, z0o];
+        if (side > 0) mb.addQuad(a, b, c, d, cDeck);
+        else          mb.addQuad(a, d, c, b, cDeck);
+        // Subtle deck underside & gunwale rim
+        mb.addLine(d, c, cDeckEdge);
+        if (yIn0 > 0.01) mb.addLine(a, b, cDeckEdge);
+        // Outer deck thickness lip
+        const dBot = [d[0], d[1], d[2] - deckT], cBot = [c[0], c[1], c[2] - deckT];
+        if (side > 0) mb.addQuad(d, c, cBot, dBot, shadeColor(cDeck, 0.8));
+        else          mb.addQuad(d, dBot, cBot, c, shadeColor(cDeck, 0.8));
+      }
+
+      for (let i = 0; i < nDeckU; i++) {
+        const u0 = lerp(-1.0, 1.0, i / nDeckU);
+        const u1 = lerp(-1.0, 1.0, (i + 1) / nDeckU);
+        const uMid = 0.5 * (u0 + u1);
+        const b0 = sectionParams(u0).bDeck;
+        const b1 = sectionParams(u1).bDeck;
+
+        let hw = 0;
+        for (const h of HATCHES) {
+          if (uMid > h.u0 && uMid < h.u1) { hw = h.hw; break; }
+        }
+        for (const side of [-1, 1]) {
+          if (hw > 0) {
+            addDeckStrip(u0, u1, Math.min(hw, b0), b0, Math.min(hw, b1), b1, side);
+          } else {
+            // Split into 2 transverse strips for crisp deck camber curvature
+            addDeckStrip(u0, u1, 0, b0 * 0.5, 0, b1 * 0.5, side);
+            addDeckStrip(u0, u1, b0 * 0.5, b0, b1 * 0.5, b1, side);
+          }
+        }
+      }
+
+      // Cargo Hatch Coamings (舱口围板 + 围板肘板)
+      for (const h of HATCHES) {
+        const x0 = h.u0 * HL, x1 = h.u1 * HL;
+        const yW = h.hw;
+        const tC = 0.024;
+        const hC = 0.135;
+        const z0 = deckZ(h.u0) + 0.018;
+        const z1 = deckZ(h.u1) + 0.018;
+        const zTop = Math.max(z0, z1) + hC;
+        const zBase = Math.min(z0, z1) - 0.01;
+        // 4 coaming walls
+        mb.addBox(x0 - tC, x0 + tC, -yW - tC, yW + tC, zBase, zTop, cCoaming, cDeckEdge);
+        mb.addBox(x1 - tC, x1 + tC, -yW - tC, yW + tC, zBase, zTop, cCoaming, cDeckEdge);
+        mb.addBox(x0, x1,  yW - tC,  yW + tC, zBase, zTop, cCoaming, cDeckEdge);
+        mb.addBox(x0, x1, -yW - tC, -yW + tC, zBase, zTop, cCoaming, cDeckEdge);
+        // Upper coaming horizontal flange lip
+        mb.addBox(x0 - 0.04, x1 + 0.04,  yW - 0.03,  yW + 0.045, zTop - 0.015, zTop + 0.012, shadeColor(cCoaming, 1.12), cDeckEdge);
+        mb.addBox(x0 - 0.04, x1 + 0.04, -yW - 0.045, -yW + 0.03, zTop - 0.015, zTop + 0.012, shadeColor(cCoaming, 1.12), cDeckEdge);
+        // Coaming exterior stay brackets (舱口围板扶强肘板)
+        for (let b = 0; b < 4; b++) {
+          const bx = lerp(x0 + 0.14, x1 - 0.14, b / 3);
+          for (const s of [-1, 1]) {
+            const p0 = [bx, s * (yW + tC), zBase + 0.01];
+            const p1 = [bx, s * (yW + tC + 0.08), zBase + 0.01];
+            const p2 = [bx, s * (yW + tC), zTop - 0.02];
+            mb.addTri(p0, p1, p2, shadeColor(cCoaming, 0.85));
+          }
+        }
+      }
+
+      // Forecastle Raised Deck (艏楼甲板)
+      for (let i = 0; i < 8; i++) {
+        const u0 = lerp(0.75, 0.99, i / 8);
+        const u1 = lerp(0.75, 0.99, (i + 1) / 8);
+        const b0 = sectionParams(u0).bDeck;
+        const b1 = sectionParams(u1).bDeck;
+        for (const side of [-1, 1]) {
+          addDeckStrip(u0, u1, 0, b0, 0, b1, side, 0.12);
+          // Forecastle side bulwark wall
+          const x0 = u0 * HL, x1 = u1 * HL;
+          const za0 = deckZ(u0), za1 = deckZ(u1);
+          mb.addQuad([x0, side * b0, za0], [x1, side * b1, za1], [x1, side * b1, za1 + 0.12], [x0, side * b0, za0 + 0.12], shadeColor(cDeck, 0.92), cDeckEdge);
+        }
+      }
+      // Forecastle break bulkhead at u = 0.75
+      {
+        const bF = sectionParams(0.75).bDeck;
+        const zF = deckZ(0.75);
+        mb.addBox(0.75 * HL - 0.015, 0.75 * HL + 0.015, -bF, bF, zF, zF + 0.12, shadeColor(cDeck, 0.86), cDeckEdge);
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // H. SUPERSTRUCTURE (艉部上层建筑), FUNNEL (烟囱), RUDDER & 4-BLADE PROPELLER
+    // -----------------------------------------------------------------------
+    {
+      const mb = meshes.superstructure;
+      const zBase = deckZ(-0.68) + 0.02;
+
+      // 4 Stepped Accommodation Tiers
+      mb.addBox(-3.65, -2.05, -0.64, 0.64, zBase,        zBase + 0.22, cSuper, cSuperEdge);
+      mb.addBox(-3.55, -2.18, -0.58, 0.58, zBase + 0.22, zBase + 0.43, cSuper, cSuperEdge);
+      mb.addBox(-3.40, -2.28, -0.52, 0.52, zBase + 0.43, zBase + 0.63, cSuper, cSuperEdge);
+      // Navigation Bridge (驾驶室) + Wide Bridge Wings (驾驶室两翼)
+      mb.addBox(-3.20, -2.36, -0.46, 0.46, zBase + 0.63, zBase + 0.82, cSuper, cSuperEdge);
+      mb.addBox(-2.84, -2.42, -0.82, 0.82, zBase + 0.65, zBase + 0.77, cSuper, cSuperEdge);
+      // Bridge Front Window Band (深色驾驶室舷窗)
+      mb.addBox(-2.37, -2.33, -0.42, 0.42, zBase + 0.71, zBase + 0.78, cWindow);
+      // Compass Deck Radar Mast (雷达桅)
+      mb.addBox(-2.82, -2.74, -0.04, 0.04, zBase + 0.82, zBase + 1.12, shadeColor(cSuper, 0.85), cSuperEdge);
+      mb.addBox(-2.80, -2.76, -0.22, 0.22, zBase + 1.00, zBase + 1.04, shadeColor(cSuper, 0.85));
+
+      // Funnel / Smokestack (烟囱)
+      mb.addBox(-3.72, -3.26, -0.17, 0.17, zBase + 0.22, zBase + 0.66, cFunnel, cSuperEdge);
+      mb.addBox(-3.74, -3.32, -0.15, 0.15, zBase + 0.66, zBase + 0.78, cWindow, cSuperEdge);
+
+      // Semi-Balanced Rudder (半平衡舵) + Rudder Stock
+      mb.addBox(-4.04, -3.86, -0.022, 0.022, 0.08, 0.44, cAntifoul, cShellEdge);
+      mb.addBox(-3.95, -3.89, -0.028, 0.028, 0.44, 0.64, shadeColor(cSuper, 0.7));
+
+      // Propeller Hub + Shaft + 4 Bronze Blades (四叶螺旋桨)
+      const px = -3.70, pz = 0.24;
+      mb.addBox(px - 0.06, px + 0.16, -0.045, 0.045, pz - 0.045, pz + 0.045, cProp, cSuperEdge);
+      const rProp = 0.185;
+      for (let b = 0; b < 4; b++) {
+        const ang = b * Math.PI * 0.5 + 0.35;
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const pa = Math.cos(ang + 1.57), sa2 = Math.sin(ang + 1.57);
+        const p0 = [px, 0, pz];
+        const p1 = [px - 0.025, sa * rProp * 0.65 + sa2 * 0.055, pz + ca * rProp * 0.65 + pa * 0.055];
+        const p2 = [px,         sa * rProp,                       pz + ca * rProp];
+        const p3 = [px + 0.025, sa * rProp * 0.65 - sa2 * 0.055, pz + ca * rProp * 0.65 - pa * 0.055];
+        mb.addQuad(p0, p1, p2, p3, cProp);
+      }
+    }
+
+    return meshes;
+  }
+
+  // =========================================================================
+  // 5. WEBGL 1.0 RENDERER (CAD SHADING + REAL-TIME SECTION CUT + EDGE LINES)
+  // =========================================================================
+  const glCanvas = document.getElementById('glCanvas');
+  const hudCanvas = document.getElementById('hudCanvas');
+  const hudCtx = hudCanvas.getContext('2d');
+  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: true });
+
+  if (!gl) {
+    document.getElementById('stageWrap').innerHTML =
+      '<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:13px;color:var(--muted-foreground)">当前浏览器不支持 WebGL 3D 渲染</div>';
+    return;
+  }
+
+  function compileShader(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      console.error('Shader error:', gl.getShaderInfoLog(sh));
+    }
+    return sh;
+  }
+
+  function createProgram(vsSrc, fsSrc) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+    gl.linkProgram(p);
+    return p;
+  }
+
+  const meshProg = createProgram(
+    `attribute vec3 aPos;
+     attribute vec3 aNorm;
+     attribute vec3 aCol;
+     uniform mat4 uMVP;
+     uniform vec3 uExplode;
+     varying vec3 vNorm;
+     varying vec3 vCol;
+     varying vec3 vOrigPos;
+     varying vec3 vWorldPos;
+     void main() {
+       vOrigPos = aPos;
+       vec3 wp = aPos + uExplode;
+       vWorldPos = wp;
+       vNorm = aNorm;
+       vCol = aCol;
+       gl_Position = uMVP * vec4(wp, 1.0);
+     }`,
+    `precision mediump float;
+     varying vec3 vNorm;
+     varying vec3 vCol;
+     varying vec3 vOrigPos;
+     varying vec3 vWorldPos;
+     uniform vec3 uEye;
+     uniform float uAlpha;
+     uniform float uDim;
+     uniform float uHighlight;
+     uniform int uCutAxis;
+     uniform float uCutVal;
+     uniform float uCutActive;
+     uniform float uLightMode;
+     void main() {
+       float distToCut = 99.0;
+       if (uCutActive > 0.5) {
+         if (uCutAxis == 1) {
+           if (vOrigPos.x > uCutVal) discard;
+           distToCut = uCutVal - vOrigPos.x;
+         } else if (uCutAxis == 2) {
+           if (vOrigPos.y < uCutVal) discard;
+           distToCut = vOrigPos.y - uCutVal;
+         }
+       }
+       vec3 N = normalize(gl_FrontFacing ? vNorm : -vNorm);
+       vec3 V = normalize(uEye - vWorldPos);
+       vec3 L1 = normalize(vec3(0.55, -0.65, 0.85));
+       vec3 L2 = normalize(vec3(-0.70, 0.55, 0.35));
+       vec3 L3 = normalize(vec3(0.10, 0.45, -0.85));
+
+       float d1 = max(dot(N, L1), 0.0);
+       float d2 = max(dot(N, L2), 0.0);
+       float d3 = max(dot(N, L3), 0.0);
+       vec3 H1 = normalize(L1 + V);
+       float spec = pow(max(dot(N, H1), 0.0), 28.0) * 0.24;
+
+       float hemi = 0.5 + 0.5 * N.z;
+       float amb = mix(0.32, 0.46, uLightMode) * (0.78 + 0.22 * hemi);
+       vec3 base = vCol * (amb + d1 * 0.68 + d2 * 0.24 + d3 * 0.14) + vec3(spec);
+
+       // Subtle highlight or dimming when a layer is focused
+       base = mix(base, base * 0.36 + vec3(0.10, 0.12, 0.15) * (1.0 - uLightMode * 0.5), uDim);
+       base = mix(base, base * 1.24 + vec3(0.08, 0.11, 0.16), uHighlight);
+
+       // Glowing CAD cut-edge contour right along active section plane
+       if (uCutActive > 0.5 && distToCut < 0.032) {
+         float glow = 1.0 - (distToCut / 0.032);
+         base = mix(base, vec3(0.18, 0.82, 1.0), glow * 0.85);
+       }
+
+       gl_FragColor = vec4(base, uAlpha);
+     }`
+  );
+
+  const lineProg = createProgram(
+    `attribute vec3 aPos;
+     attribute vec3 aCol;
+     uniform mat4 uMVP;
+     uniform vec3 uExplode;
+     varying vec3 vCol;
+     varying vec3 vOrigPos;
+     void main() {
+       vOrigPos = aPos;
+       vCol = aCol;
+       gl_Position = uMVP * vec4(aPos + uExplode, 1.0);
+     }`,
+    `precision mediump float;
+     varying vec3 vCol;
+     varying vec3 vOrigPos;
+     uniform float uAlpha;
+     uniform int uCutAxis;
+     uniform float uCutVal;
+     uniform float uCutActive;
+     void main() {
+       if (uCutActive > 0.5) {
+         if (uCutAxis == 1 && vOrigPos.x > uCutVal + 0.005) discard;
+         if (uCutAxis == 2 && vOrigPos.y < uCutVal - 0.005) discard;
+       }
+       gl_FragColor = vec4(vCol, uAlpha);
+     }`
+  );
+
+  function uploadMesh(mb) {
+    const o = {};
+    o.vCount = mb.pos.length / 3;
+    if (o.vCount > 0) {
+      o.posBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, o.posBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mb.pos), gl.STATIC_DRAW);
+
+      o.normBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, o.normBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mb.norm), gl.STATIC_DRAW);
+
+      o.colBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, o.colBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mb.col), gl.STATIC_DRAW);
+    }
+    o.lCount = mb.lPos.length / 3;
+    if (o.lCount > 0) {
+      o.lPosBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, o.lPosBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mb.lPos), gl.STATIC_DRAW);
+
+      o.lColBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, o.lColBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mb.lCol), gl.STATIC_DRAW);
+    }
+    return o;
+  }
+
+  // Reference Engineering Grid (Baseline & Waterline coordinate grid)
+  function buildGridBuffer(isLight) {
+    const mb = new MeshBuilder();
+    const gc = isLight ? [0.68, 0.74, 0.80] : [0.22, 0.29, 0.38];
+    const ac = isLight ? [0.46, 0.56, 0.68] : [0.30, 0.44, 0.58];
+    const zG = -0.025;
+    for (let ix = -5; ix <= 5; ix++) {
+      mb.addLine([ix, -1.8, zG], [ix, 1.8, zG], ix === 0 ? ac : gc);
+    }
+    for (let iy = -3; iy <= 3; iy++) {
+      mb.addLine([-5.0, iy * 0.6, zG], [5.0, iy * 0.6, zG], iy === 0 ? ac : gc);
+    }
+    return uploadMesh(mb);
+  }
+
+  const rawMeshes = buildShipGeometry();
+  const gpuMeshes = {};
+  for (const k of Object.keys(rawMeshes)) gpuMeshes[k] = uploadMesh(rawMeshes[k]);
+  let gridGpu = null;
+
+  // =========================================================================
+  // 6. MATRIX MATH UTILITIES (Right-handed Z-up)
+  // =========================================================================
+  function mat4Perspective(fovRad, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovRad * 0.5);
+    const nf = 1 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, 2 * far * near * nf, 0
+    ]);
+  }
+
+  function mat4LookAt(eye, target, up) {
+    const z = norm3(sub3(eye, target));
+    const x = norm3(cross3(up, z));
+    const y = cross3(z, x);
+    return new Float32Array([
+      x[0], y[0], z[0], 0,
+      x[1], y[1], z[1], 0,
+      x[2], y[2], z[2], 0,
+      -(x[0] * eye[0] + x[1] * eye[1] + x[2] * eye[2]),
+      -(y[0] * eye[0] + y[1] * eye[1] + y[2] * eye[2]),
+      -(z[0] * eye[0] + z[1] * eye[1] + z[2] * eye[2]),
+      1
+    ]);
+  }
+
+  function mat4Mul(a, b) {
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        out[c * 4 + r] =
+          a[0 * 4 + r] * b[c * 4 + 0] +
+          a[1 * 4 + r] * b[c * 4 + 1] +
+          a[2 * 4 + r] * b[c * 4 + 2] +
+          a[3 * 4 + r] * b[c * 4 + 3];
+      }
+    }
+    return out;
+  }
+
+  function projectPoint(mvp, p, w, h) {
+    const x = mvp[0] * p[0] + mvp[4] * p[1] + mvp[8]  * p[2] + mvp[12];
+    const y = mvp[1] * p[0] + mvp[5] * p[1] + mvp[9]  * p[2] + mvp[13];
+    const z = mvp[2] * p[0] + mvp[6] * p[1] + mvp[10] * p[2] + mvp[14];
+    const cw = mvp[3] * p[0] + mvp[7] * p[1] + mvp[11] * p[2] + mvp[15];
+    if (cw <= 0.05) return null;
+    const ndcX = x / cw, ndcY = y / cw, ndcZ = z / cw;
+    return [(ndcX * 0.5 + 0.5) * w, (0.5 - ndcY * 0.5) * h, ndcZ];
+  }
+
+  // =========================================================================
+  // 7. INTERACTIVE APPLICATION STATE
+  // =========================================================================
+  const state = {
+    yaw: -0.78,
+    pitch: 0.34,
+    dist: 8.8,
+    target: [0.05, 0.0, 0.52],
+    goalYaw: -0.78,
+    goalPitch: 0.34,
+    goalDist: 8.8,
+    goalTarget: [0.05, 0.0, 0.52],
+
+    mode: 'cutaway',       // 'cutaway' | 'skeleton' | 'solid'
+    cutAxis: 'x',          // 'x' (transverse) | 'y' (longitudinal)
+    slicePct: 100,         // 0..100 (100 = no cut)
+    explodePct: 0,         // 0..100
+    showLabels: true,
+    autoSpin: false,
+    selectedLayer: 'frames',
+    hoveredLayer: null,
+    visible: {}
+  };
+  for (const l of LAYERS) state.visible[l.id] = true;
+
+  let isLightTheme = false;
+  let themeFg = '#e5e7eb';
+  let themeMuted = '#94a3b8';
+  let themeCardBg = 'rgba(20,25,35,0.84)';
+  let themeBorder = 'rgba(148,163,184,0.28)';
+
+  function syncTheme() {
+    isLightTheme = document.documentElement.classList.contains('light');
+    const cs = getComputedStyle(document.documentElement);
+    themeFg = cs.getPropertyValue('--foreground').trim() || (isLightTheme ? '#0f172a' : '#f1f5f9');
+    themeMuted = cs.getPropertyValue('--muted-foreground').trim() || (isLightTheme ? '#475569' : '#94a3b8');
+    themeCardBg = isLightTheme ? 'rgba(255,255,255,0.88)' : 'rgba(15,23,42,0.86)';
+    themeBorder = isLightTheme ? 'rgba(15,23,42,0.16)' : 'rgba(148,163,184,0.28)';
+    gridGpu = buildGridBuffer(isLightTheme);
+    needsRender = true;
+  }
+
+  // =========================================================================
+  // 8. DRAW SCENE & 2D ENGINEERING CALLOUT OVERLAY
+  // =========================================================================
+  const mLoc = {
+    aPos: gl.getAttribLocation(meshProg, 'aPos'),
+    aNorm: gl.getAttribLocation(meshProg, 'aNorm'),
+    aCol: gl.getAttribLocation(meshProg, 'aCol'),
+    uMVP: gl.getUniformLocation(meshProg, 'uMVP'),
+    uExplode: gl.getUniformLocation(meshProg, 'uExplode'),
+    uEye: gl.getUniformLocation(meshProg, 'uEye'),
+    uAlpha: gl.getUniformLocation(meshProg, 'uAlpha'),
+    uDim: gl.getUniformLocation(meshProg, 'uDim'),
+    uHighlight: gl.getUniformLocation(meshProg, 'uHighlight'),
+    uCutAxis: gl.getUniformLocation(meshProg, 'uCutAxis'),
+    uCutVal: gl.getUniformLocation(meshProg, 'uCutVal'),
+    uCutActive: gl.getUniformLocation(meshProg, 'uCutActive'),
+    uLightMode: gl.getUniformLocation(meshProg, 'uLightMode')
+  };
+
+  const lLoc = {
+    aPos: gl.getAttribLocation(lineProg, 'aPos'),
+    aCol: gl.getAttribLocation(lineProg, 'aCol'),
+    uMVP: gl.getUniformLocation(lineProg, 'uMVP'),
+    uExplode: gl.getUniformLocation(lineProg, 'uExplode'),
+    uAlpha: gl.getUniformLocation(lineProg, 'uAlpha'),
+    uCutAxis: gl.getUniformLocation(lineProg, 'uCutAxis'),
+    uCutVal: gl.getUniformLocation(lineProg, 'uCutVal'),
+    uCutActive: gl.getUniformLocation(lineProg, 'uCutActive')
+  };
+
+  function getCutParams() {
+    const active = state.slicePct < 99.5;
+    if (state.cutAxis === 'x') {
+      // 0% -> stern (-4.3), 100% -> past bulbous bow (+4.6)
+      return { axis: 1, val: lerp(-4.30, 4.65, state.slicePct / 100), active };
+    } else {
+      // 0% -> starboard (+0.95), 100% -> past port (-0.95)
+      return { axis: 2, val: lerp(0.92, -0.98, state.slicePct / 100), active };
+    }
+  }
+
+  function getExplodeOffset(meshKey) {
+    const t = state.explodePct / 100;
+    if (t < 0.001) return [0, 0, 0];
+    switch (meshKey) {
+      case 'shell_stbd':         return [0,  0.95 * t, 0];
+      case 'shell_port_keep':
+      case 'shell_port_cut':     return [0, -0.95 * t, 0];
+      case 'keel':               return [0, 0, -0.76 * t];
+      case 'double_bottom':      return [0, 0, -0.38 * t];
+      case 'frames':             return [0, 0,  0];
+      case 'longitudinals_stbd': return [0,  0.42 * t, 0.06 * t];
+      case 'longitudinals_port': return [0, -0.42 * t, 0.06 * t];
+      case 'bulkheads':          return [0, 0,  0.36 * t];
+      case 'deck':               return [0, 0,  0.74 * t];
+      case 'superstructure':     return [-0.22 * t, 0, 1.15 * t];
+      default:                   return [0, 0, 0];
+    }
+  }
+
+  function drawGpuMesh(gpu, mvp, eye, explode, alpha, dim, highlight, cut, drawLines, lineAlpha) {
+    if (gpu.vCount > 0 && alpha > 0.01) {
+      gl.useProgram(meshProg);
+      gl.uniformMatrix4fv(mLoc.uMVP, false, mvp);
+      gl.uniform3fv(mLoc.uExplode, explode);
+      gl.uniform3fv(mLoc.uEye, eye);
+      gl.uniform1f(mLoc.uAlpha, alpha);
+      gl.uniform1f(mLoc.uDim, dim);
+      gl.uniform1f(mLoc.uHighlight, highlight);
+      gl.uniform1i(mLoc.uCutAxis, cut.axis);
+      gl.uniform1f(mLoc.uCutVal, cut.val);
+      gl.uniform1f(mLoc.uCutActive, cut.active ? 1.0 : 0.0);
+      gl.uniform1f(mLoc.uLightMode, isLightTheme ? 1.0 : 0.0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, gpu.posBuf);
+      gl.enableVertexAttribArray(mLoc.aPos);
+      gl.vertexAttribPointer(mLoc.aPos, 3, gl.FLOAT, false, 0, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, gpu.normBuf);
+      gl.enableVertexAttribArray(mLoc.aNorm);
+      gl.vertexAttribPointer(mLoc.aNorm, 3, gl.FLOAT, false, 0, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, gpu.colBuf);
+      gl.enableVertexAttribArray(mLoc.aCol);
+      gl.vertexAttribPointer(mLoc.aCol, 3, gl.FLOAT, false, 0, 0);
+
+      gl.drawArrays(gl.TRIANGLES, 0, gpu.vCount);
+      gl.disableVertexAttribArray(mLoc.aPos);
+      gl.disableVertexAttribArray(mLoc.aNorm);
+      gl.disableVertexAttribArray(mLoc.aCol);
+    }
+
+    if (drawLines && gpu.lCount > 0 && lineAlpha > 0.02) {
+      gl.useProgram(lineProg);
+      gl.uniformMatrix4fv(lLoc.uMVP, false, mvp);
+      gl.uniform3fv(lLoc.uExplode, explode);
+      gl.uniform1f(lLoc.uAlpha, lineAlpha);
+      gl.uniform1i(lLoc.uCutAxis, cut.axis);
+      gl.uniform1f(lLoc.uCutVal, cut.val);
+      gl.uniform1f(lLoc.uCutActive, cut.active ? 1.0 : 0.0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, gpu.lPosBuf);
+      gl.enableVertexAttribArray(lLoc.aPos);
+      gl.vertexAttribPointer(lLoc.aPos, 3, gl.FLOAT, false, 0, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, gpu.lColBuf);
+      gl.enableVertexAttribArray(lLoc.aCol);
+      gl.vertexAttribPointer(lLoc.aCol, 3, gl.FLOAT, false, 0, 0);
+
+      gl.drawArrays(gl.LINES, 0, gpu.lCount);
+      gl.disableVertexAttribArray(lLoc.aPos);
+      gl.disableVertexAttribArray(lLoc.aCol);
+    }
+  }
+
+  let lastProjectedCallouts = [];
+
+  function drawHud(mvp, cssW, cssH, cut) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    hudCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    hudCtx.clearRect(0, 0, cssW, cssH);
+
+    // 0. Projected CAD Section Plane Frame when actively slicing
+    if (cut.active) {
+      const corners = cut.axis === 1
+        ? [
+            [cut.val, -1.08, -0.04],
+            [cut.val,  1.08, -0.04],
+            [cut.val,  1.08,  1.32],
+            [cut.val, -1.08,  1.32]
+          ]
+        : [
+            [-4.45, cut.val, -0.04],
+            [ 4.65, cut.val, -0.04],
+            [ 4.65, cut.val,  1.45],
+            [-4.45, cut.val,  1.45]
+          ];
+      const pts = corners.map(p => projectPoint(mvp, p, cssW, cssH));
+      if (pts.every(Boolean)) {
+        hudCtx.save();
+        hudCtx.beginPath();
+        hudCtx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < 4; i++) hudCtx.lineTo(pts[i][0], pts[i][1]);
+        hudCtx.closePath();
+        hudCtx.fillStyle = isLightTheme ? 'rgba(14, 165, 233, 0.06)' : 'rgba(56, 189, 248, 0.08)';
+        hudCtx.fill();
+        hudCtx.setLineDash([5, 4]);
+        hudCtx.strokeStyle = isLightTheme ? 'rgba(2, 132, 199, 0.72)' : 'rgba(56, 189, 248, 0.75)';
+        hudCtx.lineWidth = 1.3;
+        hudCtx.stroke();
+        hudCtx.restore();
+      }
+    }
+
+    // 1. Subtle 3D Orientation Axis Triad (bottom-right)
+    const cx = cssW - 34, cy = cssH - 30;
+    const viewDir = [
+      Math.cos(state.pitch) * Math.cos(state.yaw),
+      Math.cos(state.pitch) * Math.sin(state.yaw),
+      Math.sin(state.pitch)
+    ];
+    const zAxis = norm3(viewDir);
+    const xAxis = norm3(cross3([0, 0, 1], zAxis));
+    const yAxis = cross3(zAxis, xAxis);
+    const axes = [
+      { v: [1, 0, 0], c: '#ef4444', t: 'X' },
+      { v: [0, 1, 0], c: '#22c55e', t: 'Y' },
+      { v: [0, 0, 1], c: '#38bdf8', t: 'Z' }
+    ];
+    hudCtx.font = '600 11px ui-monospace, SFMono-Regular, monospace';
+    hudCtx.textAlign = 'center';
+    hudCtx.textBaseline = 'middle';
+    for (const ax of axes) {
+      const sx = (ax.v[0] * xAxis[0] + ax.v[1] * xAxis[1] + ax.v[2] * xAxis[2]) * 18;
+      const sy = -(ax.v[0] * yAxis[0] + ax.v[1] * yAxis[1] + ax.v[2] * yAxis[2]) * 18;
+      hudCtx.strokeStyle = ax.c;
+      hudCtx.lineWidth = 1.6;
+      hudCtx.beginPath();
+      hudCtx.moveTo(cx, cy);
+      hudCtx.lineTo(cx + sx, cy + sy);
+      hudCtx.stroke();
+      hudCtx.fillStyle = ax.c;
+      hudCtx.fillText(ax.t, cx + sx * 1.38, cy + sy * 1.38);
+    }
+
+    lastProjectedCallouts = [];
+    if (!state.showLabels) return;
+
+    // 2. Projected 3D Engineering Callouts with De-overlap
+    const items = [];
+    for (const c of CALLOUTS) {
+      if (!state.visible[c.layer]) continue;
+      if (state.mode === 'skeleton' && c.layer === 'shell') continue;
+      if (cut.active) {
+        if (cut.axis === 1 && c.pos[0] > cut.val) continue;
+        if (cut.axis === 2 && c.pos[1] < cut.val) continue;
+      }
+      const meshKey = c.layer === 'shell' ? (c.side < 0 ? 'shell_port_keep' : 'shell_stbd')
+                    : c.layer === 'longitudinals' ? (c.side < 0 ? 'longitudinals_port' : 'longitudinals_stbd')
+                    : c.layer;
+      const ex = getExplodeOffset(meshKey);
+      const wp = [c.pos[0] + ex[0], c.pos[1] + ex[1], c.pos[2] + ex[2]];
+      const pr = projectPoint(mvp, wp, cssW, cssH);
+      if (!pr || pr[0] < 16 || pr[0] > cssW - 16 || pr[1] < 24 || pr[1] > cssH - 24) continue;
+
+      const layerObj = LAYERS.find(l => l.id === c.layer);
+      const active = (state.hoveredLayer || state.selectedLayer) === c.layer;
+      // Place pill slightly offset radially away from canvas center
+      const dx = pr[0] - cssW * 0.5;
+      const dy = pr[1] - cssH * 0.48;
+      const ox = dx >= 0 ? 18 : -18;
+      const oy = dy >= 0 ? 16 : -18;
+      items.push({
+        layer: c.layer,
+        label: c.label,
+        color: layerObj.color,
+        active,
+        ax: pr[0], ay: pr[1],
+        lx: clamp(pr[0] + ox, 44, cssW - 52),
+        ly: clamp(pr[1] + oy, 36, cssH - 36)
+      });
+    }
+
+    // Simple 4-pass vertical collision separation
+    for (let pass = 0; pass < 4; pass++) {
+      for (let i = 0; i < items.length; i++) {
+        for (let j = i + 1; j < items.length; j++) {
+          const a = items[i], b = items[j];
+          if (Math.abs(a.lx - b.lx) < 76 && Math.abs(a.ly - b.ly) < 22) {
+            const push = (22 - Math.abs(a.ly - b.ly)) * 0.55;
+            if (a.ly <= b.ly) { a.ly -= push; b.ly += push; }
+            else              { a.ly += push; b.ly -= push; }
+            a.ly = clamp(a.ly, 34, cssH - 34);
+            b.ly = clamp(b.ly, 34, cssH - 34);
+          }
+        }
+      }
+    }
+
+    hudCtx.font = '500 12px system-ui, -apple-system, sans-serif';
+    for (const it of items) {
+      const tw = hudCtx.measureText(it.label).width;
+      const bw = tw + 16, bh = 20;
+      const bx = clamp(it.lx - bw * 0.5, 6, cssW - bw - 6);
+      const by = it.ly - bh * 0.5;
+
+      // Leader line
+      hudCtx.strokeStyle = it.active ? it.color : themeBorder;
+      hudCtx.lineWidth = it.active ? 1.5 : 1;
+      hudCtx.beginPath();
+      hudCtx.moveTo(it.ax, it.ay);
+      hudCtx.lineTo(bx + bw * 0.5, it.ly);
+      hudCtx.stroke();
+
+      // Anchor dot
+      hudCtx.fillStyle = it.color;
+      hudCtx.beginPath();
+      hudCtx.arc(it.ax, it.ay, it.active ? 3.8 : 2.8, 0, Math.PI * 2);
+      hudCtx.fill();
+
+      // Pill background
+      hudCtx.fillStyle = themeCardBg;
+      hudCtx.strokeStyle = it.active ? it.color : themeBorder;
+      hudCtx.lineWidth = it.active ? 1.4 : 1;
+      hudCtx.beginPath();
+      if (hudCtx.roundRect) {
+        hudCtx.roundRect(bx, by, bw, bh, 4);
+      } else {
+        hudCtx.rect(bx, by, bw, bh);
+      }
+      hudCtx.fill();
+      hudCtx.stroke();
+
+      // Dot + Text inside pill
+      hudCtx.fillStyle = it.color;
+      hudCtx.beginPath();
+      hudCtx.arc(bx + 7, it.ly, 2.5, 0, Math.PI * 2);
+      hudCtx.fill();
+
+      hudCtx.fillStyle = themeFg;
+      hudCtx.textAlign = 'left';
+      hudCtx.textBaseline = 'middle';
+      hudCtx.fillText(it.label, bx + 13, it.ly + 0.5);
+
+      lastProjectedCallouts.push({ layer: it.layer, x0: bx, y0: by, x1: bx + bw, y1: by + bh });
+    }
+  }
+
+  let cssW = 500, cssH = 342;
+  let needsRender = true;
+
+  function resizeCanvases() {
+    const wrap = document.getElementById('stageWrap');
+    const rect = wrap.getBoundingClientRect();
+    cssW = Math.max(100, Math.floor(rect.width));
+    cssH = Math.max(100, Math.floor(rect.height));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    glCanvas.width = Math.floor(cssW * dpr);
+    glCanvas.height = Math.floor(cssH * dpr);
+    hudCanvas.width = Math.floor(cssW * dpr);
+    hudCanvas.height = Math.floor(cssH * dpr);
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+    needsRender = true;
+  }
+
+  function renderFrame() {
+    // Smooth camera interpolation
+    let moving = false;
+    if (state.autoSpin) {
+      state.goalYaw += 0.0055;
+      moving = true;
+    }
+    const k = 0.16;
+    const dy = state.goalYaw - state.yaw;
+    const dp = state.goalPitch - state.pitch;
+    const dd = state.goalDist - state.dist;
+    const dt0 = state.goalTarget[0] - state.target[0];
+    const dt1 = state.goalTarget[1] - state.target[1];
+    const dt2 = state.goalTarget[2] - state.target[2];
+
+    if (Math.abs(dy) + Math.abs(dp) + Math.abs(dd) + Math.abs(dt0) + Math.abs(dt1) + Math.abs(dt2) > 0.0005) {
+      state.yaw += dy * k;
+      state.pitch += dp * k;
+      state.dist += dd * k;
+      state.target[0] += dt0 * k;
+      state.target[1] += dt1 * k;
+      state.target[2] += dt2 * k;
+      moving = true;
+    }
+
+    if (!needsRender && !moving) {
+      requestAnimationFrame(renderFrame);
+      return;
+    }
+    needsRender = false;
+
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1.0, 1.0);
+
+    const eye = [
+      state.target[0] + state.dist * Math.cos(state.pitch) * Math.cos(state.yaw),
+      state.target[1] + state.dist * Math.cos(state.pitch) * Math.sin(state.yaw),
+      state.target[2] + state.dist * Math.sin(state.pitch)
+    ];
+    const proj = mat4Perspective(36 * Math.PI / 180, cssW / cssH, 0.1, 60.0);
+    const view = mat4LookAt(eye, state.target, [0, 0, 1]);
+    const mvp = mat4Mul(proj, view);
+    const cut = getCutParams();
+
+    // 1. Engineering Reference Baseline Grid
+    if (gridGpu) {
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
+      drawGpuMesh(gridGpu, mvp, eye, [0, 0, 0], 0, 0, 0, { axis: 0, val: 0, active: false }, true, 0.55);
+    }
+
+    const focusLayer = state.hoveredLayer; // Only dim others when actively hovering a layer row!
+
+    // Classify draw entries into opaque vs translucent passes
+    const drawList = [
+      { key: 'keel',               layer: 'keel',           alpha: 1.0, lineA: 0.72 },
+      { key: 'double_bottom',      layer: 'double_bottom',  alpha: 1.0, lineA: 0.65 },
+      { key: 'frames',             layer: 'frames',         alpha: 1.0, lineA: 0.65 },
+      { key: 'longitudinals_stbd', layer: 'longitudinals',  alpha: 1.0, lineA: 0.68 },
+      { key: 'longitudinals_port', layer: 'longitudinals',  alpha: 1.0, lineA: 0.68 },
+      { key: 'bulkheads',          layer: 'bulkheads',      alpha: 1.0, lineA: 0.72 },
+      { key: 'deck',               layer: 'deck',           alpha: state.mode === 'skeleton' ? 0.16 : 1.0, lineA: state.mode === 'skeleton' ? 0.35 : 0.65 },
+      { key: 'superstructure',     layer: 'superstructure', alpha: state.mode === 'skeleton' ? 0.18 : 1.0, lineA: state.mode === 'skeleton' ? 0.35 : 0.62 },
+      { key: 'shell_stbd',         layer: 'shell',          alpha: state.mode === 'skeleton' ? 0.10 : 1.0, lineA: state.mode === 'skeleton' ? 0.35 : 0.45 },
+      { key: 'shell_port_keep',    layer: 'shell',          alpha: state.mode === 'skeleton' ? 0.08 : 1.0, lineA: state.mode === 'skeleton' ? 0.30 : 0.45 },
+      { key: 'shell_port_cut',     layer: 'shell',          alpha: state.mode === 'solid' ? 1.0 : (state.mode === 'cutaway' ? 0.14 : 0.0), lineA: state.mode === 'solid' ? 0.45 : (state.mode === 'cutaway' ? 0.25 : 0.0) }
+    ];
+
+    // Pass 1: Opaque geometry
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+    for (const item of drawList) {
+      if (!state.visible[item.layer] || item.alpha < 0.99) continue;
+      const isFocus = focusLayer === item.layer;
+      const dim = (focusLayer && !isFocus) ? 0.65 : 0.0;
+      const hi = isFocus ? 0.85 : (state.selectedLayer === item.layer && !focusLayer ? 0.22 : 0.0);
+      drawGpuMesh(gpuMeshes[item.key], mvp, eye, getExplodeOffset(item.key), 1.0, dim, hi, cut, true, item.lineA);
+    }
+
+    // Pass 2: Translucent / Ghosted Cutaway geometry
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    for (const item of drawList) {
+      if (!state.visible[item.layer] || item.alpha >= 0.99 || item.alpha <= 0.01) continue;
+      const isFocus = focusLayer === item.layer;
+      drawGpuMesh(gpuMeshes[item.key], mvp, eye, getExplodeOffset(item.key), isFocus ? Math.min(0.65, item.alpha + 0.35) : item.alpha, 0, isFocus ? 0.7 : 0, cut, true, item.lineA);
+    }
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+
+    drawHud(mvp, cssW, cssH, cut);
+    requestAnimationFrame(renderFrame);
+  }
+
+  // =========================================================================
+  // 9. UI BINDINGS, CAMERA PRESETS & MOUSE INTERACTION
+  // =========================================================================
+  function updateInfoStrip(layerId) {
+    const l = LAYERS.find(x => x.id === layerId) || LAYERS[3];
+    document.getElementById('infoDot').style.backgroundColor = l.color;
+    document.getElementById('infoTitle').textContent = `${l.name} (${l.en})`;
+    document.getElementById('infoDesc').textContent = l.desc;
+    document.getElementById('cardDot').style.backgroundColor = l.color;
+    document.getElementById('cardTitle').textContent = l.name;
+    document.getElementById('cardEn').textContent = l.en;
+    document.getElementById('cardDesc').textContent = l.desc;
+  }
+
+  function buildLayerList() {
+    const list = document.getElementById('layerList');
+    list.innerHTML = '';
+    for (const l of LAYERS) {
+      const row = document.createElement('div');
+      row.className = 'layer-row' + (state.selectedLayer === l.id ? ' active' : '');
+      row.dataset.layer = l.id;
+
+      const left = document.createElement('div');
+      left.className = 'layer-left';
+
+      const dot = document.createElement('span');
+      dot.className = 'layer-swatch';
+      dot.style.backgroundColor = l.color;
+
+      const label = document.createElement('span');
+      label.className = 'layer-name';
+      label.textContent = l.name;
+
+      left.appendChild(dot);
+      left.appendChild(label);
+
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = state.visible[l.id];
+      cb.className = 'layer-cb';
+      cb.addEventListener('click', (e) => e.stopPropagation());
+      cb.addEventListener('change', () => {
+        state.visible[l.id] = cb.checked;
+        row.style.opacity = cb.checked ? '1' : '0.45';
+        needsRender = true;
+      });
+
+      row.addEventListener('mouseenter', () => {
+        state.hoveredLayer = l.id;
+        updateInfoStrip(l.id);
+        needsRender = true;
+      });
+      row.addEventListener('mouseleave', () => {
+        state.hoveredLayer = null;
+        updateInfoStrip(state.selectedLayer);
+        needsRender = true;
+      });
+      row.addEventListener('click', () => {
+        state.selectedLayer = l.id;
+        if (!state.visible[l.id]) {
+          state.visible[l.id] = true;
+          cb.checked = true;
+          row.style.opacity = '1';
+        }
+        document.querySelectorAll('.layer-row').forEach(r => r.classList.toggle('active', r.dataset.layer === l.id));
+        updateInfoStrip(l.id);
+        needsRender = true;
+      });
+
+      row.appendChild(left);
+      row.appendChild(cb);
+      list.appendChild(row);
+    }
+  }
+
+  function setButtonGroupActive(selector, matchAttr, val, primaryStyle) {
+    document.querySelectorAll(selector).forEach(btn => {
+      const on = btn.dataset[matchAttr] === val;
+      btn.classList.remove('is-primary', 'is-sec');
+      if (on) btn.classList.add(primaryStyle ? 'is-primary' : 'is-sec');
+    });
+  }
+
+  function updateSliceUI() {
+    const ro = document.getElementById('sliceReadout');
+    const badge = document.getElementById('cutBadge');
+    if (state.slicePct >= 99.5) {
+      ro.textContent = '完整';
+      badge.classList.add('hidden');
+    } else if (state.cutAxis === 'x') {
+      const fr = Math.round((state.slicePct / 100) * 26);
+      ro.textContent = `FR#${fr}`;
+      badge.textContent = `· 横剖 FR#${fr}`;
+      badge.classList.remove('hidden');
+    } else {
+      const pct = Math.round(state.slicePct);
+      ro.textContent = `${pct}%`;
+      badge.textContent = `· 纵剖 ${pct}%`;
+      badge.classList.remove('hidden');
+    }
+  }
+
+  // Camera view presets
+  const VIEW_PRESETS = {
+    iso:     () => { state.goalYaw = -0.78; state.goalPitch = 0.34; state.goalDist = 8.8; state.goalTarget = [0.05, 0, 0.52]; },
+    midship: () => {
+      state.goalYaw = 0.02; state.goalPitch = 0.08; state.goalDist = 4.9; state.goalTarget = [0.1, 0, 0.52];
+      state.cutAxis = 'x';
+      if (state.slicePct > 85) { state.slicePct = 52; document.getElementById('sliceSlider').value = '52'; }
+      setButtonGroupActive('.axis-btn', 'axis', 'x', true);
+      updateSliceUI();
+    },
+    profile: () => {
+      state.goalYaw = -Math.PI * 0.5; state.goalPitch = 0.04; state.goalDist = 9.4; state.goalTarget = [0.0, 0, 0.52];
+      state.cutAxis = 'y';
+      if (state.slicePct > 85) { state.slicePct = 50; document.getElementById('sliceSlider').value = '50'; }
+      setButtonGroupActive('.axis-btn', 'axis', 'y', true);
+      updateSliceUI();
+    },
+    plan:    () => { state.goalYaw = -Math.PI * 0.5; state.goalPitch = 1.48; state.goalDist = 9.8; state.goalTarget = [0.0, 0, 0.48]; }
+  };
+
+  document.querySelectorAll('.view-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.autoSpin = false;
+      updateSpinBtn();
+      VIEW_PRESETS[btn.dataset.view]();
+      setButtonGroupActive('.view-btn', 'view', btn.dataset.view, true);
+      needsRender = true;
+    });
+  });
+
+  document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.mode = btn.dataset.mode;
+      setButtonGroupActive('.mode-btn', 'mode', state.mode, false);
+      needsRender = true;
+    });
+  });
+
+  document.querySelectorAll('.axis-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.cutAxis = btn.dataset.axis;
+      setButtonGroupActive('.axis-btn', 'axis', state.cutAxis, true);
+      updateSliceUI();
+      needsRender = true;
+    });
+  });
+
+  document.getElementById('sliceSlider').addEventListener('input', (e) => {
+    state.slicePct = parseFloat(e.target.value);
+    updateSliceUI();
+    needsRender = true;
+  });
+
+  document.getElementById('explodeSlider').addEventListener('input', (e) => {
+    state.explodePct = parseFloat(e.target.value);
+    document.getElementById('explodeReadout').textContent = `${Math.round(state.explodePct)}%`;
+    needsRender = true;
+  });
+
+  const btnLabels = document.getElementById('btnLabels');
+  btnLabels.addEventListener('click', () => {
+    state.showLabels = !state.showLabels;
+    btnLabels.classList.toggle('is-sec', state.showLabels);
+    needsRender = true;
+  });
+
+  const btnSpin = document.getElementById('btnSpin');
+  function updateSpinBtn() {
+    btnSpin.classList.toggle('is-sec', state.autoSpin);
+  }
+  btnSpin.addEventListener('click', () => {
+    state.autoSpin = !state.autoSpin;
+    updateSpinBtn();
+    needsRender = true;
+  });
+
+  const btnTheme = document.getElementById('btnTheme');
+  btnTheme.addEventListener('click', () => {
+    const light = document.documentElement.classList.toggle('light');
+    btnTheme.textContent = light ? '深色模式' : '浅色模式';
+    syncTheme();
+  });
+
+  document.getElementById('btnReset').addEventListener('click', () => {
+    state.autoSpin = false;
+    updateSpinBtn();
+    state.mode = 'cutaway';
+    state.cutAxis = 'x';
+    state.slicePct = 100;
+    state.explodePct = 0;
+    document.getElementById('sliceSlider').value = '100';
+    document.getElementById('explodeSlider').value = '0';
+    document.getElementById('explodeReadout').textContent = '0%';
+    for (const l of LAYERS) state.visible[l.id] = true;
+    buildLayerList();
+    setButtonGroupActive('.view-btn', 'view', 'iso', true);
+    setButtonGroupActive('.mode-btn', 'mode', 'cutaway', false);
+    setButtonGroupActive('.axis-btn', 'axis', 'x', true);
+    VIEW_PRESETS.iso();
+    updateSliceUI();
+    needsRender = true;
+  });
+
+  document.getElementById('btnAllLayers').addEventListener('click', () => {
+    for (const l of LAYERS) state.visible[l.id] = true;
+    buildLayerList();
+    needsRender = true;
+  });
+
+  // Mouse Orbit / Pan / Wheel Zoom + Click Callout Selection
+  const stageWrap = document.getElementById('stageWrap');
+  let dragMode = null, lastX = 0, lastY = 0, downX = 0, downY = 0;
+
+  stageWrap.addEventListener('contextmenu', (e) => e.preventDefault());
+  stageWrap.addEventListener('pointerdown', (e) => {
+    stageWrap.setPointerCapture(e.pointerId);
+    dragMode = (e.button === 2 || e.shiftKey) ? 'pan' : 'orbit';
+    lastX = downX = e.clientX;
+    lastY = downY = e.clientY;
+    if (state.autoSpin) { state.autoSpin = false; updateSpinBtn(); }
+  });
+
+  stageWrap.addEventListener('pointermove', (e) => {
+    if (!dragMode) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    if (dragMode === 'orbit') {
+      state.goalYaw -= dx * 0.0085;
+      state.goalPitch = clamp(state.goalPitch + dy * 0.0075, -1.25, 1.50);
+    } else {
+      const panScale = state.dist * 0.0016;
+      const rightX = -Math.sin(state.yaw), rightY = Math.cos(state.yaw);
+      state.goalTarget[0] = clamp(state.goalTarget[0] - rightX * dx * panScale, -4.0, 4.0);
+      state.goalTarget[1] = clamp(state.goalTarget[1] - rightY * dx * panScale, -2.0, 2.0);
+      state.goalTarget[2] = clamp(state.goalTarget[2] + dy * panScale, -0.5, 2.2);
+    }
+    needsRender = true;
+  });
+
+  stageWrap.addEventListener('pointerup', (e) => {
+    const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+    dragMode = null;
+    if (moved < 5) {
+      // Check if user clicked a projected callout pill
+      const rect = stageWrap.getBoundingClientRect();
+      const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      for (const c of lastProjectedCallouts) {
+        if (mx >= c.x0 && mx <= c.x1 && my >= c.y0 && my <= c.y1) {
+          state.selectedLayer = c.layer;
+          document.querySelectorAll('.layer-row').forEach(r => r.classList.toggle('active', r.dataset.layer === c.layer));
+          updateInfoStrip(c.layer);
+          needsRender = true;
+          break;
+        }
+      }
+    }
+  });
+
+  stageWrap.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    state.goalDist = clamp(state.goalDist * (1 + e.deltaY * 0.0012), 2.4, 18.0);
+    needsRender = true;
+  }, { passive: false });
+
+  // Theme sync & ResizeObserver
+  window.addEventListener('themechange', syncTheme);
+  new ResizeObserver(resizeCanvases).observe(stageWrap);
+
+  // Boot
+  syncTheme();
+  buildLayerList();
+  updateInfoStrip(state.selectedLayer);
+  updateSliceUI();
+  resizeCanvases();
+  requestAnimationFrame(renderFrame);
+})();
+</script>
+</body>
+</html>

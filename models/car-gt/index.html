@@ -1,0 +1,2261 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>汽车整车三维结构模型 · GT 纵置 V6 精雕版</title>
+  <style>
+    :root, :root.dark {
+      --bg: #0b111c;
+      --surface: #111827;
+      --card: rgba(17, 24, 39, 0.84);
+      --border: rgba(148, 163, 184, 0.22);
+      --fg: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-fg: #ffffff;
+      --secondary: rgba(148, 163, 184, 0.14);
+      --link: #60a5fa;
+    }
+    :root.light {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --card: rgba(255, 255, 255, 0.88);
+      --border: rgba(15, 23, 42, 0.14);
+      --fg: #0f172a;
+      --muted: #475569;
+      --primary: #2563eb;
+      --primary-fg: #ffffff;
+      --secondary: rgba(15, 23, 42, 0.08);
+      --link: #2563eb;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      font-size: 13px; -webkit-font-smoothing: antialiased;
+    }
+    canvas { display: block; touch-action: none; }
+    #app { display: flex; flex-direction: column; width: 100vw; height: 100vh; }
+
+    /* Top Toolbar */
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 8px 14px; background: var(--surface);
+      border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    .bar-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .brand { font-weight: 600; font-size: 13.5px; margin-right: 8px; letter-spacing: 0.2px; }
+    .btn {
+      background: transparent; color: var(--muted); border: 1px solid transparent;
+      border-radius: 6px; padding: 5px 10px; font-size: 12px; font-weight: 500;
+      cursor: pointer; transition: background .15s, color .15s, border-color .15s;
+    }
+    .btn:hover { background: var(--secondary); color: var(--fg); }
+    .btn.active { background: var(--primary); color: var(--primary-fg); }
+    .btn.outline { border-color: var(--border); color: var(--muted); }
+    .btn.outline:hover { background: var(--secondary); color: var(--fg); }
+    .btn.outline.toggled { border-color: var(--primary); background: rgba(59,130,246,0.16); color: var(--fg); }
+
+    .seg-group {
+      display: flex; align-items: center; border: 1px solid var(--border);
+      border-radius: 6px; overflow: hidden;
+    }
+    .seg-btn {
+      background: transparent; color: var(--muted); border: none; border-left: 1px solid var(--border);
+      padding: 5px 10px; font-size: 12px; cursor: pointer; transition: background .15s, color .15s;
+    }
+    .seg-btn:first-child { border-left: none; }
+    .seg-btn:hover { background: var(--secondary); color: var(--fg); }
+    .seg-btn.active { background: var(--primary); color: var(--primary-fg); font-weight: 500; }
+
+    .paint-group {
+      display: flex; align-items: center; gap: 6px; padding: 5px 8px;
+      border: 1px solid var(--border); border-radius: 6px;
+    }
+    .paint-btn {
+      width: 13px; height: 13px; border-radius: 50%; border: none; cursor: pointer;
+      transition: transform .15s; padding: 0;
+    }
+
+    /* Main Stage */
+    .main { display: flex; flex: 1; min-height: 0; width: 100%; border-bottom: 1px solid var(--border); }
+    #viewport {
+      position: relative; flex: 1; min-width: 0; height: 100%;
+      overflow: hidden; cursor: grab;
+    }
+    #viewport:active { cursor: grabbing; }
+    #glCanvas, #hudCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #hudCanvas { pointer-events: none; }
+
+    .pill {
+      padding: 5px 10px; border-radius: 6px; background: var(--card);
+      border: 1px solid var(--border); backdrop-filter: blur(8px);
+      font-size: 12px;
+    }
+    .hud-tl { position: absolute; top: 12px; left: 12px; display: flex; gap: 8px; pointer-events: none; }
+    .hud-tr { position: absolute; top: 12px; right: 12px; }
+    .hud-bl {
+      position: absolute; bottom: 12px; left: 12px; pointer-events: none;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; }
+    .muted { color: var(--muted); }
+    .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
+
+    /* Sidebar */
+    .sidebar {
+      width: 256px; flex-shrink: 0; height: 100%; display: flex; flex-direction: column;
+      background: var(--surface); border-left: 1px solid var(--border);
+    }
+    .side-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 12px; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 12.5px;
+    }
+    .link-btn {
+      background: none; border: none; color: var(--link); cursor: pointer;
+      font-size: 12px; padding: 0;
+    }
+    .link-btn:hover { text-decoration: underline; }
+    #sysList { flex: 1; overflow-y: auto; }
+    #sysList::-webkit-scrollbar { width: 5px; }
+    #sysList::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    .sys-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px 12px; border-bottom: 1px solid var(--border); cursor: pointer;
+      transition: background .12s; font-size: 12.5px;
+    }
+    .sys-row:hover { background: var(--secondary); }
+    .sys-row.selected { background: var(--secondary); font-weight: 600; }
+    .sys-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .sys-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sys-name.hidden-name { text-decoration: line-through; color: var(--muted); }
+    .vis-btn {
+      flex-shrink: 0; padding: 2px 8px; border-radius: 4px; font-size: 12px;
+      background: transparent; color: var(--fg); border: 1px solid var(--border); cursor: pointer;
+    }
+    .vis-btn.off { color: var(--muted); opacity: 0.55; }
+
+    .spec-box {
+      padding: 12px; border-top: 1px solid var(--border); background: var(--card);
+      min-height: 136px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .spec-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    #specTitle { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #specMat { color: var(--link); font-size: 12px; }
+    #specDesc { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+
+    /* Bottom Bar */
+    .bottombar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 20px; padding: 10px 16px; background: var(--surface); flex-shrink: 0; font-size: 12px;
+    }
+    .slider-wrap { display: flex; align-items: center; gap: 10px; }
+    .slider-wrap.grow { flex: 1; min-width: 240px; }
+    .slider-wrap.steer { width: 240px; }
+    input[type="range"] { flex: 1; height: 4px; accent-color: var(--primary); cursor: pointer; }
+    .val-read { width: 38px; text-align: right; }
+
+    @media (max-width: 720px) {
+      .sidebar { width: 196px; }
+      .brand, .hide-sm { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="topbar">
+      <div class="bar-group" id="viewBtns">
+        <span class="brand">汽车整车三维结构模型</span>
+        <button data-view="iso" class="btn view-btn">透视</button>
+        <button data-view="engine" class="btn view-btn">机舱特写</button>
+        <button data-view="side" class="btn view-btn">侧视</button>
+        <button data-view="top" class="btn view-btn">俯视</button>
+        <button data-view="under" class="btn view-btn">底盘</button>
+      </div>
+      <div class="bar-group">
+        <div class="seg-group" id="modeBtns">
+          <button data-mode="cutaway" class="seg-btn mode-btn">半剖</button>
+          <button data-mode="xray" class="seg-btn mode-btn">透视壳</button>
+          <button data-mode="solid" class="seg-btn mode-btn">实体</button>
+          <button data-mode="wire" class="seg-btn mode-btn">线框</button>
+        </div>
+        <div class="paint-group" id="paintBtns" title="切换车身金属漆色">
+          <button data-paint="blue" class="paint-btn" style="background:#3b82b8" title="冰川金属蓝"></button>
+          <button data-paint="silver" class="paint-btn" style="background:#b8c4d0" title="液态钛银"></button>
+          <button data-paint="red" class="paint-btn" style="background:#b8252d" title="竞速绯红"></button>
+        </div>
+        <button id="btnLabels" class="btn outline">标注</button>
+        <button id="btnAnim" class="btn outline">运转</button>
+        <button id="btnTheme" class="btn outline" title="切换深色/浅色主题">浅色模式</button>
+        <button id="btnObj" class="btn outline" title="导出当前状态的三维 Wavefront OBJ 文件">导出 OBJ</button>
+      </div>
+    </div>
+
+    <div class="main">
+      <div id="viewport">
+        <canvas id="glCanvas"></canvas>
+        <canvas id="hudCanvas"></canvas>
+        <div class="hud-tl">
+          <span class="pill" style="font-weight:500">GT 纵置 3.0T V6 · 承载式整车结构</span>
+          <span class="pill muted mono hide-sm">4600 × 1940 × 1400 mm · 轴距 2780 mm</span>
+        </div>
+        <button id="btnResetCam" class="pill btn outline hud-tr">重置视角</button>
+        <div class="pill hud-bl">
+          <span id="liveDot" class="dot" style="background:#3b82f6"></span>
+          <span id="livePart" style="font-weight:600">白车身安全框架</span>
+          <span class="muted hide-sm">· 左键旋转 / 右键平移 / 滚轮缩放 / 点击部件查看</span>
+        </div>
+      </div>
+
+      <aside class="sidebar">
+        <div class="side-head">
+          <span>工程总成树（7 大系统）</span>
+          <button id="btnShowAll" class="link-btn">全部显示</button>
+        </div>
+        <div id="sysList"></div>
+        <div class="spec-box">
+          <div class="spec-head">
+            <span id="specTitle">白车身安全框架</span>
+            <button id="btnFocusSys" class="btn outline" style="padding:2px 8px; color:var(--link)">聚焦特写</button>
+          </div>
+          <div id="specMat">1500MPa 硼钢 + 高强钢 + 铝梁</div>
+          <p id="specDesc">多材料笼状承载车身，前铝制吸能盒与硼钢 A/B 柱构筑完整碰撞传力路径。</p>
+        </div>
+      </aside>
+    </div>
+
+    <div class="bottombar">
+      <div class="slider-wrap grow">
+        <span class="muted" style="font-weight:500">爆炸拆解</span>
+        <input id="explodeSlider" type="range" min="0" max="100" value="0" />
+        <span id="explodeVal" class="mono val-read">0%</span>
+        <button id="btnExplodeToggle" class="btn outline">一键拆解</button>
+      </div>
+      <div class="slider-wrap steer">
+        <span class="muted">转向角</span>
+        <input id="steerSlider" type="range" min="-25" max="25" value="0" />
+        <span id="steerVal" class="mono val-read">0°</span>
+      </div>
+    </div>
+  </div>
+<script>
+(() => {
+  'use strict';
+
+  // ==================== Engineering Systems Metadata ====================
+  const SYSTEMS = [
+    {
+      id: 'body', code: '01', name: '气动外覆盖件车身', short: '外覆盖件',
+      swatch: '#38bdf8', material: '铝合金覆盖件 / 夹层声学玻璃',
+      desc: '溜背式 GT 气动曲面、雕塑轮拱护眉、前碳纤维前唇、LED 光刃灯组与多鳍片扩散器。',
+      anchor: [0.35, 1.38, -0.32], explode: [0, 1.15, 0],
+      focus: { yaw: -0.68, pitch: 0.28, dist: 5.5, target: [0.0, 0.62, 0.0] }
+    },
+    {
+      id: 'biw', code: '02', name: '白车身安全框架', short: '白车身 BIW',
+      swatch: '#3b82f6', material: '1500MPa 硼钢(红) + 高强钢(蓝) + 铝梁',
+      desc: '多材料承载式笼状车身：前铝质防撞梁吸能盒、塔顶加强拉杆、硼钢 A/B 柱与门槛梁。',
+      anchor: [-0.14, 1.32, 0.56], explode: [0, 0.56, 0],
+      focus: { yaw: 0.62, pitch: 0.34, dist: 5.3, target: [0.0, 0.68, 0.0] }
+    },
+    {
+      id: 'powertrain', code: '03', name: 'V6 双涡轮动力总成', short: '动力总成',
+      swatch: '#f59e0b', material: '压铸铝 V6 缸体 / 3合1管状排气歧管',
+      desc: '3.0T 纵置双涡轮 V6、6支独立进气歧管、前置中冷与双扇水箱、8AT 及双边四出排气。',
+      anchor: [1.38, 0.68, 0.05], explode: [0.40, 0.16, 0],
+      focus: { yaw: 0.85, pitch: 0.42, dist: 2.85, target: [1.32, 0.50, 0.0] }
+    },
+    {
+      id: 'chassis', code: '04', name: '副车架与独立悬架', short: '底盘悬架',
+      swatch: '#eab308', material: '锻造铝合金控制臂 / 渐进螺旋弹簧',
+      desc: '中空铝副车架、前双叉臂 + 后五连杆独立悬架、绞牙螺旋减震器与外置氮气罐。',
+      anchor: [1.39, 0.48, 0.56], explode: [0, -0.22, 0],
+      focus: { yaw: 0.52, pitch: 0.20, dist: 2.65, target: [1.36, 0.38, 0.40] }
+    },
+    {
+      id: 'drivetrain', code: '05', name: '传动、转向与能源', short: '传动与转向',
+      swatch: '#10b981', material: '碳纤合金传动轴 / EPS 齿轮齿条转向',
+      desc: '中央传动轴直驱后桥限滑差速器与半轴，配随动 EPS 转向机、方向盘及鞍型能源包。',
+      anchor: [-0.45, 0.34, 0.05], explode: [0, -0.34, 0],
+      focus: { yaw: 0.42, pitch: -0.35, dist: 4.4, target: [-0.35, 0.34, 0.0] }
+    },
+    {
+      id: 'wheels', code: '06', name: '锻造轮毂与制动', short: '车轮制动',
+      swatch: '#ef4444', material: '10辐锻造轮毂 / 打孔通风盘 + 6活塞卡钳',
+      desc: '深凹五组双辐锻造轮毂、低扁平性能胎、浮动式打孔通风刹车盘与红色六活塞卡钳。',
+      anchor: [1.39, 0.34, 0.88], explode: [0, 0, 0.55],
+      focus: { yaw: 0.35, pitch: 0.14, dist: 2.35, target: [1.39, 0.34, 0.65] }
+    },
+    {
+      id: 'cabin', code: '07', name: '环抱式座舱布局', short: '座舱布局',
+      swatch: '#8b5cf6', material: '环抱曲面双联屏 / 侧翼运动桶椅',
+      desc: '低重心驾驶舱、曲面 OLED 仪表中控屏、镂空肩部运动桶椅、金属踏板与后排座椅。',
+      anchor: [0.05, 0.94, 0.36], explode: [0, 0.24, 0],
+      focus: { yaw: 0.56, pitch: 0.44, dist: 3.3, target: [0.05, 0.72, 0.0] }
+    }
+  ];
+
+  const PAINTS = {
+    blue:   [0.16, 0.44, 0.68],
+    silver: [0.64, 0.70, 0.77],
+    red:    [0.64, 0.10, 0.14]
+  };
+
+  // ==================== Math & Spline Helpers ====================
+  const V3 = {
+    sub: (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]],
+    add: (a, b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]],
+    scale: (a, s) => [a[0]*s, a[1]*s, a[2]*s],
+    dot: (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2],
+    cross: (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]],
+    len: (a) => Math.hypot(a[0], a[1], a[2]),
+    norm: (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0]/l, a[1]/l, a[2]/l]; }
+  };
+
+  function catmullRomPt(p0, p1, p2, p3, t) {
+    const t2 = t * t, t3 = t2 * t;
+    const out = [0, 0, 0];
+    for (let i = 0; i < 3; i++) {
+      out[i] = 0.5 * (
+        (2 * p1[i]) +
+        (-p0[i] + p2[i]) * t +
+        (2*p0[i] - 5*p1[i] + 4*p2[i] - p3[i]) * t2 +
+        (-p0[i] + 3*p1[i] - 3*p2[i] + p3[i]) * t3
+      );
+    }
+    return out;
+  }
+
+  function subdivideCurve(pts, stepsPerSeg = 3) {
+    const out = [];
+    const n = pts.length;
+    for (let i = 0; i < n - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)], p1 = pts[i];
+      const p2 = pts[i + 1], p3 = pts[Math.min(n - 1, i + 2)];
+      for (let k = 0; k < stepsPerSeg; k++) {
+        out.push(catmullRomPt(p0, p1, p2, p3, k / stepsPerSeg));
+      }
+    }
+    out.push(pts[n - 1]);
+    return out;
+  }
+
+  function m4Identity() { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]); }
+  function m4Mul(a, b) {
+    const o = new Float32Array(16);
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        o[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+      }
+    }
+    return o;
+  }
+  function m4Translate(x, y, z) { const m = m4Identity(); m[12]=x; m[13]=y; m[14]=z; return m; }
+  function m4RotX(a) { const c=Math.cos(a), s=Math.sin(a), m=m4Identity(); m[5]=c; m[6]=s; m[9]=-s; m[10]=c; return m; }
+  function m4RotY(a) { const c=Math.cos(a), s=Math.sin(a), m=m4Identity(); m[0]=c; m[2]=-s; m[8]=s; m[10]=c; return m; }
+  function m4RotZ(a) { const c=Math.cos(a), s=Math.sin(a), m=m4Identity(); m[0]=c; m[1]=s; m[4]=-s; m[5]=c; return m; }
+  function m4Perspective(fovRad, aspect, near, far) {
+    const f = 1 / Math.tan(fovRad / 2), nf = 1 / (near - far);
+    const m = new Float32Array(16);
+    m[0] = f / aspect; m[5] = f; m[10] = (far + near) * nf; m[11] = -1; m[14] = 2 * far * near * nf;
+    return m;
+  }
+  function m4LookAt(eye, target, up) {
+    const z = V3.norm(V3.sub(eye, target));
+    const x = V3.norm(V3.cross(up, z));
+    const y = V3.cross(z, x);
+    return new Float32Array([
+      x[0], y[0], z[0], 0,
+      x[1], y[1], z[1], 0,
+      x[2], y[2], z[2], 0,
+      -V3.dot(x, eye), -V3.dot(y, eye), -V3.dot(z, eye), 1
+    ]);
+  }
+  function m4TransformPoint(m, p) {
+    const x=p[0], y=p[1], z=p[2];
+    const w = m[3]*x + m[7]*y + m[11]*z + m[15] || 1;
+    return [
+      (m[0]*x + m[4]*y + m[8]*z + m[12]) / w,
+      (m[1]*x + m[5]*y + m[9]*z + m[13]) / w,
+      (m[2]*x + m[6]*y + m[10]*z + m[14]) / w,
+      w
+    ];
+  }
+  function hexToRgb(hex) {
+    const v = parseInt(hex.slice(1), 16);
+    return [(v >> 16 & 255)/255, (v >> 8 & 255)/255, (v & 255)/255];
+  }
+
+  // ==================== PBR Material Presets: [roughness, metalness, clearcoat] ====================
+  // clearcoat > 1.5 encodes self-illuminated emissive LED / OLED
+  const MAT = {
+    paint:     [0.20, 0.56, 1.00],
+    glass:     [0.05, 0.14, 1.00],
+    carbon:    [0.42, 0.18, 0.35],
+    led:       [0.10, 0.00, 2.20],
+    oled:      [0.12, 0.05, 1.85],
+    boron:     [0.30, 0.58, 0.30],
+    hss:       [0.32, 0.62, 0.25],
+    aluCast:   [0.36, 0.78, 0.08],
+    aluBillet: [0.18, 0.92, 0.18],
+    chrome:    [0.09, 0.98, 0.25],
+    copper:    [0.26, 0.88, 0.15],
+    caliper:   [0.20, 0.28, 0.90],
+    spring:    [0.24, 0.38, 0.72],
+    tire:      [0.84, 0.02, 0.00],
+    leather:   [0.64, 0.04, 0.08],
+    darkSteel: [0.40, 0.65, 0.10],
+    plastic:   [0.52, 0.05, 0.12]
+  };
+
+  const COL = {
+    paintTag:  [1.0, 1.0, 1.0], // tinted dynamically by uPaintColor on body paint mesh!
+    glass:     [0.07, 0.12, 0.19],
+    carbon:    [0.13, 0.15, 0.18],
+    headLed:   [0.94, 0.98, 1.00],
+    tailLed:   [0.96, 0.10, 0.12],
+    amberLed:  [1.00, 0.64, 0.10],
+    oledCyan:  [0.24, 0.76, 0.96],
+    boron:     [0.78, 0.24, 0.19], // Satin Crimson 1500MPa Boron steel
+    hss:       [0.21, 0.44, 0.78], // Metallic Cobalt High-strength steel
+    biwFloor:  [0.27, 0.32, 0.39],
+    aluCrash:  [0.72, 0.76, 0.82],
+    subframe:  [0.42, 0.46, 0.52],
+    billet:    [0.82, 0.85, 0.90],
+    spring:    [0.92, 0.72, 0.12], // Race gold-amber
+    damper:    [0.18, 0.22, 0.28],
+    anodGold:  [0.82, 0.62, 0.18],
+    swaybar:   [0.12, 0.64, 0.88],
+    engineBlk: [0.58, 0.62, 0.68],
+    valveCov:  [0.68, 0.12, 0.15],
+    intake:    [0.84, 0.87, 0.91],
+    turboHot:  [0.66, 0.38, 0.18],
+    silicone:  [0.10, 0.38, 0.78],
+    gearbox:   [0.50, 0.54, 0.60],
+    radiator:  [0.62, 0.66, 0.72],
+    exhaust:   [0.78, 0.76, 0.73],
+    header:    [0.76, 0.54, 0.32],
+    driveShaft:[0.14, 0.68, 0.52],
+    diffCase:  [0.34, 0.38, 0.44],
+    steerRack: [0.16, 0.66, 0.62],
+    hvPack:    [0.12, 0.40, 0.38],
+    hvCable:   [0.92, 0.42, 0.08],
+    tire:      [0.11, 0.12, 0.14],
+    tireGroove:[0.06, 0.07, 0.08],
+    rim:       [0.84, 0.87, 0.91],
+    rimDark:   [0.22, 0.25, 0.30],
+    rotor:     [0.76, 0.79, 0.84],
+    rotorHat:  [0.20, 0.23, 0.27],
+    caliper:   [0.82, 0.10, 0.12],
+    seatDark:  [0.18, 0.20, 0.24],
+    seatMid:   [0.28, 0.31, 0.37],
+    seatTrim:  [0.72, 0.16, 0.18]
+  };
+
+  // ==================== High-Precision Procedural CAD Mesh Builder ====================
+  class MeshBuilder {
+    constructor() {
+      this.verts = []; // stride 12 floats: px,py,pz, nx,ny,nz, r,g,b, rough,metal,coat
+      this.edges = []; // pairs of xyz
+      this.min = [1e9, 1e9, 1e9];
+      this.max = [-1e9, -1e9, -1e9];
+    }
+    _track(p) {
+      if (p[0] < this.min[0]) this.min[0] = p[0];
+      if (p[1] < this.min[1]) this.min[1] = p[1];
+      if (p[2] < this.min[2]) this.min[2] = p[2];
+      if (p[0] > this.max[0]) this.max[0] = p[0];
+      if (p[1] > this.max[1]) this.max[1] = p[1];
+      if (p[2] > this.max[2]) this.max[2] = p[2];
+    }
+    addEdge(a, b) { this.edges.push(a[0],a[1],a[2], b[0],b[1],b[2]); }
+    addTri(a, b, c, na, nb, nc, col, mat = MAT.aluCast) {
+      this._track(a); this._track(b); this._track(c);
+      const v = this.verts, r = mat[0], m = mat[1], ct = mat[2];
+      v.push(a[0],a[1],a[2], na[0],na[1],na[2], col[0],col[1],col[2], r,m,ct);
+      v.push(b[0],b[1],b[2], nb[0],nb[1],nb[2], col[0],col[1],col[2], r,m,ct);
+      v.push(c[0],c[1],c[2], nc[0],nc[1],nc[2], col[0],col[1],col[2], r,m,ct);
+    }
+    addQuad(a, b, c, d, col, mat = MAT.aluCast, withEdges = true) {
+      const n = V3.norm(V3.cross(V3.sub(b, a), V3.sub(c, a)));
+      this.addTri(a, b, c, n, n, n, col, mat);
+      this.addTri(a, c, d, n, n, n, col, mat);
+      if (withEdges) {
+        this.addEdge(a, b); this.addEdge(b, c); this.addEdge(c, d); this.addEdge(d, a);
+      }
+    }
+    addSmoothQuad(a, b, c, d, na, nb, nc, nd, col, mat = MAT.aluCast, edgeMask = 0) {
+      this.addTri(a, b, c, na, nb, nc, col, mat);
+      this.addTri(a, c, d, na, nc, nd, col, mat);
+      if (edgeMask & 1) this.addEdge(a, b);
+      if (edgeMask & 2) this.addEdge(b, c);
+      if (edgeMask & 4) this.addEdge(c, d);
+      if (edgeMask & 8) this.addEdge(d, a);
+    }
+    addBox(cx, cy, cz, sx, sy, sz, col, mat = MAT.aluCast, rx = 0, ry = 0, rz = 0, edges = true) {
+      const hx = sx/2, hy = sy/2, hz = sz/2;
+      const pts = [
+        [-hx,-hy,-hz],[hx,-hy,-hz],[hx,hy,-hz],[-hx,hy,-hz],
+        [-hx,-hy, hz],[hx,-hy, hz],[hx,hy, hz],[-hx,hy, hz]
+      ].map(p => {
+        let [x,y,z] = p;
+        if (rx) { const c=Math.cos(rx),s=Math.sin(rx); [y,z] = [y*c-z*s, y*s+z*c]; }
+        if (ry) { const c=Math.cos(ry),s=Math.sin(ry); [x,z] = [x*c+z*s, -x*s+z*c]; }
+        if (rz) { const c=Math.cos(rz),s=Math.sin(rz); [x,y] = [x*c-y*s, x*s+y*c]; }
+        return [x+cx, y+cy, z+cz];
+      });
+      const faces = [[0,3,2,1],[4,5,6,7],[0,1,5,4],[3,7,6,2],[1,2,6,5],[0,4,7,3]];
+      for (const f of faces) this.addQuad(pts[f[0]], pts[f[1]], pts[f[2]], pts[f[3]], col, mat, edges);
+    }
+    addCylinder(p1, p2, r1, r2, segs, col, mat = MAT.aluCast, capped = true, wireStride = 3) {
+      const axis = V3.sub(p2, p1);
+      const len = V3.len(axis);
+      if (len < 1e-5) return;
+      const dir = V3.scale(axis, 1/len);
+      const ref = Math.abs(dir[1]) < 0.9 ? [0,1,0] : [1,0,0];
+      const u = V3.norm(V3.cross(dir, ref));
+      const v = V3.cross(dir, u);
+      const ring1 = [], ring2 = [], norms = [];
+      for (let i = 0; i <= segs; i++) {
+        const ang = (i / segs) * Math.PI * 2;
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const radial = [u[0]*ca + v[0]*sa, u[1]*ca + v[1]*sa, u[2]*ca + v[2]*sa];
+        norms.push(radial);
+        ring1.push(V3.add(p1, V3.scale(radial, r1)));
+        ring2.push(V3.add(p2, V3.scale(radial, r2)));
+      }
+      for (let i = 0; i < segs; i++) {
+        const mask = (wireStride > 0 && i % wireStride === 0 ? 1 : 0) | 2;
+        this.addSmoothQuad(ring1[i], ring2[i], ring2[i+1], ring1[i+1],
+          norms[i], norms[i], norms[i+1], norms[i+1], col, mat, mask);
+        if (capped) {
+          const n1 = V3.scale(dir, -1);
+          this.addTri(p1, ring1[i+1], ring1[i], n1, n1, n1, col, mat);
+          this.addTri(p2, ring2[i], ring2[i+1], dir, dir, dir, col, mat);
+        }
+      }
+    }
+    addPolylineTube(pts, r, segs, col, mat = MAT.hss, closed = false, smoothSubdiv = 0) {
+      const path = (smoothSubdiv > 1 && !closed && pts.length >= 3) ? subdivideCurve(pts, smoothSubdiv) : pts;
+      const n = path.length;
+      if (n < 2) return;
+      const rings = [], rNorms = [];
+      let prevU = null;
+      for (let i = 0; i < n; i++) {
+        let tang;
+        if (closed) tang = V3.norm(V3.sub(path[(i+1)%n], path[(i-1+n)%n]));
+        else if (i === 0) tang = V3.norm(V3.sub(path[1], path[0]));
+        else if (i === n - 1) tang = V3.norm(V3.sub(path[n-1], path[n-2]));
+        else tang = V3.norm(V3.add(V3.norm(V3.sub(path[i], path[i-1])), V3.norm(V3.sub(path[i+1], path[i]))));
+        let u;
+        if (!prevU) {
+          const ref = Math.abs(tang[1]) < 0.85 ? [0,1,0] : [1,0,0];
+          u = V3.norm(V3.cross(tang, ref));
+        } else {
+          const proj = V3.sub(prevU, V3.scale(tang, V3.dot(prevU, tang)));
+          u = V3.len(proj) > 1e-4 ? V3.norm(proj) : V3.norm(V3.cross(tang, [0,1,0]));
+        }
+        prevU = u;
+        const v = V3.cross(tang, u);
+        const ring = [], norms = [];
+        for (let j = 0; j <= segs; j++) {
+          const a = (j / segs) * Math.PI * 2;
+          const ca = Math.cos(a), sa = Math.sin(a);
+          const nr = [u[0]*ca + v[0]*sa, u[1]*ca + v[1]*sa, u[2]*ca + v[2]*sa];
+          norms.push(nr);
+          ring.push(V3.add(path[i], V3.scale(nr, r)));
+        }
+        rings.push(ring); rNorms.push(norms);
+      }
+      const segCount = closed ? n : n - 1;
+      for (let i = 0; i < segCount; i++) {
+        const i2 = (i + 1) % n;
+        for (let j = 0; j < segs; j++) {
+          const mask = (j % 3 === 0 ? 1 : 0) | (i % 3 === 0 ? 8 : 0);
+          this.addSmoothQuad(rings[i][j], rings[i2][j], rings[i2][j+1], rings[i][j+1],
+            rNorms[i][j], rNorms[i2][j], rNorms[i2][j+1], rNorms[i][j+1], col, mat, mask);
+        }
+      }
+    }
+    addHelixSpring(p1, p2, coilR, wireR, turns, col, mat = MAT.spring) {
+      const axis = V3.sub(p2, p1);
+      const len = V3.len(axis);
+      const dir = V3.scale(axis, 1/len);
+      const ref = Math.abs(dir[1]) < 0.9 ? [0,1,0] : [1,0,0];
+      const u = V3.norm(V3.cross(dir, ref));
+      const v = V3.cross(dir, u);
+      const steps = turns * 12;
+      const pts = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const ang = t * turns * Math.PI * 2;
+        const c = V3.add(p1, V3.scale(dir, t * len));
+        pts.push(V3.add(c, V3.add(V3.scale(u, Math.cos(ang)*coilR), V3.scale(v, Math.sin(ang)*coilR))));
+      }
+      this.addPolylineTube(pts, wireR, 7, col, mat, false, 0);
+    }
+    addLatheZ(cx, cy, cz, profile, segs, col, mat = MAT.tire, segColFn = null) {
+      const rings = [], rNorms = [];
+      const m = profile.length;
+      const pNorms = [];
+      for (let k = 0; k < m; k++) {
+        const prev = profile[Math.max(0, k-1)];
+        const next = profile[Math.min(m-1, k+1)];
+        const dr = next[0] - prev[0], dz = next[1] - prev[1];
+        const nl = Math.hypot(dr, dz) || 1;
+        pNorms.push([dz / nl, -dr / nl]);
+      }
+      for (let i = 0; i <= segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const ring = [], norms = [];
+        for (let k = 0; k < m; k++) {
+          const [r, zo] = profile[k];
+          ring.push([cx + ca*r, cy + sa*r, cz + zo]);
+          const [nr, nz] = pNorms[k];
+          norms.push(V3.norm([ca*nr, sa*nr, nz]));
+        }
+        rings.push(ring); rNorms.push(norms);
+      }
+      for (let i = 0; i < segs; i++) {
+        for (let k = 0; k < m - 1; k++) {
+          const st = segColFn ? segColFn(k, i) : null;
+          const c = st ? st.col : col;
+          const mt = st ? st.mat : mat;
+          const mask = (i % 6 === 0 ? 8 : 0) | (k % 3 === 0 ? 1 : 0);
+          this.addSmoothQuad(rings[i][k], rings[i+1][k], rings[i+1][k+1], rings[i][k+1],
+            rNorms[i][k], rNorms[i+1][k], rNorms[i+1][k+1], rNorms[i][k+1], c, mt, mask);
+        }
+      }
+    }
+    addLoft(stations, col, mat = MAT.paint, panelStyleFn = null, featureEdgeRings = null) {
+      const S = stations.length, R = stations[0].length;
+      const norms = Array.from({length: S}, () => Array.from({length: R}, () => [0,0,0]));
+      for (let s = 0; s < S - 1; s++) {
+        for (let r = 0; r < R - 1; r++) {
+          const a = stations[s][r], b = stations[s+1][r], c = stations[s+1][r+1], d = stations[s][r+1];
+          const fn = V3.cross(V3.sub(b, a), V3.sub(c, a));
+          norms[s][r] = V3.add(norms[s][r], fn);
+          norms[s+1][r] = V3.add(norms[s+1][r], fn);
+          norms[s+1][r+1] = V3.add(norms[s+1][r+1], fn);
+          norms[s][r+1] = V3.add(norms[s][r+1], fn);
+        }
+      }
+      for (let s = 0; s < S; s++) for (let r = 0; r < R; r++) norms[s][r] = V3.norm(norms[s][r]);
+      for (let s = 0; s < S - 1; s++) {
+        for (let r = 0; r < R - 1; r++) {
+          const st = panelStyleFn ? panelStyleFn(s, r, S, R) : null;
+          const pCol = st ? st.col : col;
+          const pMat = st ? st.mat : mat;
+          // Emit ONLY sleek styling crease edges (not noisy dense grid lines!)
+          let mask = 0;
+          if (!featureEdgeRings || featureEdgeRings.has(r)) mask |= 1;
+          if (s % 4 === 0) mask |= 8;
+          this.addSmoothQuad(
+            stations[s][r], stations[s+1][r], stations[s+1][r+1], stations[s][r+1],
+            norms[s][r], norms[s+1][r], norms[s+1][r+1], norms[s][r+1],
+            pCol, pMat, mask
+          );
+        }
+      }
+    }
+    addWheelArchFlare(cx, cy, cz, sideSign, rInner, rOuter, depth, col, mat) {
+      // Sculpted circular 3D fender lip + dark inner wheel-well tub
+      const segs = 22;
+      const a0 = -0.18, a1 = Math.PI + 0.18;
+      const outerLip = [], innerLip = [], wellInner = [];
+      for (let i = 0; i <= segs; i++) {
+        const a = a0 + (i / segs) * (a1 - a0);
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const flare = Math.sin((i / segs) * Math.PI) * 0.028;
+        outerLip.push([cx + ca*rOuter, cy + sa*rOuter, cz + sideSign*(0.005 + flare)]);
+        innerLip.push([cx + ca*rInner, cy + sa*rInner, cz + sideSign*(0.022 + flare)]);
+        wellInner.push([cx + ca*rInner, cy + sa*rInner, cz - sideSign*depth]);
+      }
+      this.addLoft([outerLip, innerLip], col, mat, null, new Set([0, 1]));
+      this.addLoft([innerLip, wellInner], COL.carbon, MAT.carbon, null, new Set());
+    }
+  }
+
+  // ==================== Build All 7 High-Detail Automotive Systems ====================
+  const parts = [];
+  function addPart(cfg) {
+    const b = new MeshBuilder();
+    cfg.build(b);
+    parts.push({
+      id: cfg.id,
+      sysId: cfg.sysId,
+      name: cfg.name,
+      builder: b,
+      explode: cfg.explode || SYSTEMS.find(s => s.id === cfg.sysId).explode,
+      pivot: cfg.pivot || null,
+      anim: cfg.anim || null,
+      isBodyShell: !!cfg.isBodyShell,
+      usePaint: !!cfg.usePaint,
+      min: b.min, max: b.max
+    });
+  }
+
+  // ---------- 1. SCULPTED GT FASTBACK EXTERIOR SHELL (Catmull-Rom Subdivided + Arch Flares) ----------
+  // Master cross-section stations: [x, yLow, wLow, yMid, wMid, yBelt, wBelt, ySill, wSill, yRoof, wRoof, yTop]
+  const masterBody = [
+    [ 2.29, 0.22, 0.56, 0.37, 0.70, 0.54, 0.65, 0.58, 0.48, 0.60, 0.26, 0.61],
+    [ 2.18, 0.20, 0.78, 0.42, 0.88, 0.63, 0.82, 0.68, 0.65, 0.69, 0.36, 0.70],
+    [ 1.96, 0.20, 0.87, 0.46, 0.94, 0.71, 0.88, 0.75, 0.71, 0.76, 0.40, 0.77],
+    // Front wheel arch cutout around x = +1.39, r = 0.365
+    [ 1.77, 0.21, 0.89, 0.48, 0.95, 0.75, 0.90, 0.79, 0.74, 0.80, 0.42, 0.81],
+    [ 1.66, 0.58, 0.95, 0.65, 0.96, 0.78, 0.91, 0.81, 0.75, 0.82, 0.43, 0.83],
+    [ 1.39, 0.70, 0.96, 0.74, 0.96, 0.81, 0.91, 0.83, 0.76, 0.84, 0.44, 0.85],
+    [ 1.12, 0.58, 0.95, 0.65, 0.95, 0.83, 0.90, 0.85, 0.77, 0.86, 0.44, 0.87],
+    [ 1.01, 0.20, 0.87, 0.49, 0.92, 0.84, 0.89, 0.87, 0.78, 0.88, 0.45, 0.88],
+    // Cowl -> Steeply Raked Windshield -> Arched GT Fastback
+    [ 0.78, 0.19, 0.86, 0.49, 0.91, 0.86, 0.88, 0.90, 0.79, 0.92, 0.60, 0.93],
+    [ 0.50, 0.19, 0.86, 0.49, 0.91, 0.87, 0.88, 0.92, 0.79, 1.14, 0.63, 1.16],
+    [ 0.20, 0.19, 0.86, 0.49, 0.91, 0.88, 0.88, 0.93, 0.80, 1.34, 0.61, 1.38],
+    [-0.20, 0.19, 0.86, 0.49, 0.91, 0.89, 0.88, 0.94, 0.80, 1.36, 0.60, 1.40],
+    [-0.76, 0.20, 0.87, 0.51, 0.93, 0.91, 0.89, 0.96, 0.80, 1.32, 0.58, 1.36],
+    [-1.01, 0.21, 0.88, 0.52, 0.94, 0.92, 0.90, 0.96, 0.79, 1.24, 0.57, 1.28],
+    // Rear wheel arch cutout around x = -1.39
+    [-1.12, 0.58, 0.95, 0.66, 0.96, 0.92, 0.91, 0.96, 0.78, 1.20, 0.56, 1.23],
+    [-1.39, 0.70, 0.97, 0.75, 0.97, 0.93, 0.92, 0.96, 0.77, 1.10, 0.54, 1.13],
+    [-1.66, 0.58, 0.95, 0.66, 0.95, 0.93, 0.91, 0.96, 0.75, 1.02, 0.51, 1.04],
+    [-1.78, 0.24, 0.87, 0.53, 0.93, 0.93, 0.89, 0.96, 0.73, 0.98, 0.49, 0.99],
+    // Sculpted Ducktail & Rear Fascia
+    [-2.14, 0.25, 0.77, 0.52, 0.85, 0.90, 0.82, 0.93, 0.66, 0.95, 0.40, 0.96],
+    [-2.29, 0.28, 0.58, 0.50, 0.69, 0.84, 0.67, 0.87, 0.50, 0.88, 0.28, 0.88]
+  ];
+
+  // Smooth longitudinal Catmull-Rom interpolation across master stations (skipping sharp arch step jumps)
+  function buildSmoothBodyRings() {
+    const rawRings = masterBody.map(st => {
+      const [x, yL, wL, yM, wM, yB, wB, yS, wS, yR, wR, yT] = st;
+      return [
+        [x, yL, -wL], [x, yM, -wM], [x, yB, -wB], [x, yS, -wS], [x, yR, -wR],
+        [x, yT, 0],
+        [x, yR,  wR], [x, yS,  wS], [x, yB,  wB], [x, yM,  wM], [x, yL,  wL]
+      ];
+    });
+    const smoothRings = [];
+    const S = rawRings.length, R = rawRings[0].length;
+    const hardIdx = new Set([3, 7, 13, 17]); // keep crisp wheel-arch corner transitions
+    for (let s = 0; s < S - 1; s++) {
+      const sub = (hardIdx.has(s) || hardIdx.has(s+1)) ? 2 : 3;
+      for (let k = 0; k < sub; k++) {
+        const t = k / sub;
+        const ring = [];
+        for (let r = 0; r < R; r++) {
+          if (hardIdx.has(s) || hardIdx.has(s+1)) {
+            const a = rawRings[s][r], b = rawRings[s+1][r];
+            ring.push([a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t]);
+          } else {
+            const p0 = rawRings[Math.max(0, s-1)][r];
+            const p1 = rawRings[s][r];
+            const p2 = rawRings[s+1][r];
+            const p3 = rawRings[Math.min(S-1, s+2)][r];
+            ring.push(catmullRomPt(p0, p1, p2, p3, t));
+          }
+        }
+        smoothRings.push(ring);
+      }
+    }
+    smoothRings.push(rawRings[S-1]);
+    return smoothRings;
+  }
+
+  // Painted Shell Panels (responds to Paint Swatch Selector + Cutaway Mode!)
+  addPart({
+    id: 'body_paint', sysId: 'body', name: '气动流线车身覆盖件', isBodyShell: true, usePaint: true,
+    build(b) {
+      const rings = buildSmoothBodyRings();
+      const glassPanel = (s, r) => {
+        const x = rings[s][5][0];
+        const isWindshield = (x <= 0.79 && x >= 0.21) && (r >= 3 && r <= 6);
+        const isSideGlass  = (x <= 0.21 && x >= -1.04) && (r === 3 || r === 6);
+        const isRearGlass  = (x <= -0.74 && x >= -1.66) && (r === 4 || r === 5);
+        return isWindshield || isSideGlass || isRearGlass;
+      };
+      b.addLoft(rings, COL.paintTag, MAT.paint, (s, r) => {
+        if (glassPanel(s, r)) return { col: COL.glass, mat: MAT.glass };
+        return null;
+      }, new Set([0, 2, 4, 6, 8, 10]));
+
+      // Smoothly capped nose & tail fascia
+      const fR = rings[0], rR = rings[rings.length - 1];
+      const fC = [2.31, 0.43, 0], rC = [-2.31, 0.56, 0];
+      for (let i = 0; i < fR.length - 1; i++) {
+        b.addTri(fC, fR[i+1], fR[i], [1,0,0], [1,0,0], [1,0,0], COL.paintTag, MAT.paint);
+        b.addTri(rC, rR[i], rR[i+1], [-1,0,0], [-1,0,0], [-1,0,0], COL.paintTag, MAT.paint);
+      }
+      // Sculpted 3D Wheel Arch Flares + Inner Wheel-Well Liners (all 4 corners)
+      for (const wx of [1.39, -1.39]) {
+        for (const s of [-1, 1]) {
+          b.addWheelArchFlare(wx, 0.335, s * 0.945, s, 0.358, 0.402, 0.22, COL.paintTag, MAT.paint);
+        }
+      }
+      // Sculpted Side Wing Mirrors + Shark-Fin Roof Antenna
+      for (const s of [-1, 1]) {
+        b.addCylinder([0.62, 0.90, s*0.84], [0.58, 0.95, s*0.95], 0.018, 0.016, 10, COL.carbon, MAT.carbon);
+        b.addBox(0.56, 0.96, s*0.99, 0.14, 0.072, 0.13, COL.paintTag, MAT.paint, 0, s*0.20, 0, false);
+        b.addBox(0.62, 0.955, s*1.01, 0.025, 0.014, 0.09, COL.amberLed, MAT.led, 0, s*0.20, 0, false);
+      }
+      b.addBox(-0.74, 1.385, 0, 0.14, 0.055, 0.032, COL.carbon, MAT.carbon, 0, 0, 0.30, false);
+    }
+  });
+
+  // Exterior Aero Trim, Grille, LED Lighting & Rear Diffuser (also respects Cutaway!)
+  addPart({
+    id: 'body_trim', sysId: 'body', name: '前唇格栅、LED光刃灯组与扩散器', isBodyShell: true, usePaint: false,
+    build(b) {
+      // Carbon Front Aero Splitter + Side Rocker Skirts
+      b.addBox(2.24, 0.185, 0, 0.22, 0.028, 1.56, COL.carbon, MAT.carbon, 0, 0, 0, false);
+      for (const s of [-1, 1]) {
+        b.addBox(0.0, 0.185, s*0.875, 2.02, 0.032, 0.08, COL.carbon, MAT.carbon, 0, 0, 0, false);
+      }
+      // Front Recessed Air Intake Grille with Slats + Satin Trim Frame
+      b.addBox(2.275, 0.34, 0, 0.05, 0.19, 1.02, COL.carbon, MAT.carbon, 0, 0, 0, false);
+      for (const gy of [0.28, 0.34, 0.40]) {
+        b.addBox(2.295, gy, 0, 0.02, 0.012, 0.96, COL.aluCrash, MAT.aluBillet, 0, 0, 0, false);
+      }
+      // Side Brake-Cooling Air Curtains
+      for (const s of [-1, 1]) {
+        b.addBox(2.19, 0.34, s*0.72, 0.06, 0.16, 0.18, COL.carbon, MAT.carbon, 0, -s*0.35, 0, false);
+      }
+      // Recessed Headlight Housings + Crisp LED DRL Signature Blades + Twin Projectors
+      for (const s of [-1, 1]) {
+        b.addBox(2.13, 0.625, s*0.66, 0.24, 0.065, 0.28, COL.carbon, MAT.glass, 0, -s*0.34, -0.16, false);
+        b.addBox(2.15, 0.612, s*0.67, 0.23, 0.018, 0.26, COL.headLed, MAT.led, 0, -s*0.34, -0.16, false);
+        b.addCylinder([2.13, 0.635, s*0.64], [2.19, 0.630, s*0.64], 0.024, 0.024, 12, COL.headLed, MAT.led);
+        b.addCylinder([2.10, 0.642, s*0.72], [2.16, 0.636, s*0.72], 0.022, 0.022, 12, COL.headLed, MAT.led);
+      }
+      // Full-Width Recessed OLED Taillight Bar + Signature Ruby Light Blade
+      b.addBox(-2.24, 0.79, 0, 0.06, 0.075, 1.38, COL.carbon, MAT.glass, 0, 0, 0, false);
+      b.addBox(-2.275, 0.795, 0, 0.025, 0.024, 1.34, COL.tailLed, MAT.led, 0, 0, 0, false);
+      for (const s of [-1, 1]) {
+        b.addBox(-2.265, 0.772, s*0.56, 0.03, 0.016, 0.22, COL.tailLed, MAT.led, 0, 0, 0, false);
+      }
+      // Multi-Fin Carbon Rear Aerodynamic Diffuser
+      b.addBox(-2.25, 0.265, 0, 0.14, 0.14, 1.24, COL.carbon, MAT.carbon, 0, 0, 0, false);
+      for (const fz of [-0.30, -0.10, 0.10, 0.30]) {
+        b.addBox(-2.29, 0.245, fz, 0.12, 0.12, 0.016, COL.carbon, MAT.carbon, 0, 0, 0, false);
+      }
+    }
+  });
+
+  // ---------- 2. BODY-IN-WHITE (BIW) MULTI-MATERIAL SAFETY CAGE ----------
+  addPart({
+    id: 'biw_cage', sysId: 'biw', name: '白车身多材料安全框架',
+    build(b) {
+      // Extruded Aluminum Front & Rear Crash Management Beams (curved)
+      const fBeam = [], rBeam = [];
+      for (let i = -5; i <= 5; i++) {
+        const t = i / 5;
+        fBeam.push([2.14 - t*t*0.13, 0.43, t*0.74]);
+        rBeam.push([-2.14 + t*t*0.09, 0.47, t*0.70]);
+      }
+      b.addPolylineTube(fBeam, 0.040, 8, COL.aluCrash, MAT.aluBillet, false, 0);
+      b.addPolylineTube(rBeam, 0.038, 8, COL.aluCrash, MAT.aluBillet, false, 0);
+
+      for (const s of [-1, 1]) {
+        // Pleated Aluminum Crash Box (front impact energy absorber)
+        b.addBox(2.04, 0.43, s*0.46, 0.19, 0.092, 0.082, COL.aluCrash, MAT.aluBillet);
+        b.addBox(2.07, 0.43, s*0.46, 0.025, 0.102, 0.092, COL.aluCrash, MAT.aluBillet);
+        b.addBox(2.01, 0.43, s*0.46, 0.025, 0.102, 0.092, COL.aluCrash, MAT.aluBillet);
+
+        // Front Longitudinal Crash Rails (High-Strength Steel)
+        b.addPolylineTube([
+          [1.95, 0.43, s*0.46], [1.46, 0.43, s*0.46], [0.88, 0.41, s*0.48], [0.68, 0.26, s*0.52], [-0.96, 0.25, s*0.52]
+        ], 0.040, 8, COL.hss, MAT.hss, false, 2);
+
+        // Upper Fender Shotgun Rails
+        b.addPolylineTube([
+          [1.95, 0.63, s*0.58], [1.48, 0.73, s*0.66], [0.84, 0.82, s*0.77]
+        ], 0.027, 8, COL.hss, MAT.hss, false, 2);
+
+        // Cast-Aluminum Front Strut Tower Domes + Top Mounting Ring
+        b.addCylinder([1.37, 0.45, s*0.50], [1.36, 0.75, s*0.49], 0.125, 0.088, 16, COL.aluCrash, MAT.aluCast, true, 4);
+        b.addCylinder([1.36, 0.745, s*0.49], [1.36, 0.768, s*0.49], 0.094, 0.094, 16, COL.hss, MAT.aluBillet, true, 4);
+        // Strut-to-Firewall Triangular Braces
+        b.addCylinder([1.36, 0.755, s*0.49], [0.82, 0.83, s*0.55], 0.016, 0.016, 8, COL.aluCrash, MAT.aluBillet);
+
+        // Hot-Stamped Boron Steel Rocker Sill (1500MPa)
+        b.addBox(-0.08, 0.245, s*0.79, 1.82, 0.11, 0.10, COL.boron, MAT.boron);
+        // Side-Impact Door Protection Beams
+        b.addCylinder([0.75, 0.52, s*0.82], [-0.12, 0.48, s*0.82], 0.019, 0.019, 8, COL.boron, MAT.boron);
+        b.addCylinder([-0.15, 0.48, s*0.82], [-0.92, 0.54, s*0.82], 0.019, 0.019, 8, COL.boron, MAT.boron);
+
+        // Continuous Hot-Stamped A-Pillar -> Cant Rail -> C-Pillar Safety Arch
+        b.addPolylineTube([
+          [0.80, 0.28, s*0.79], [0.78, 0.86, s*0.78], [0.22, 1.32, s*0.60],
+          [-0.20, 1.34, s*0.59], [-0.78, 1.30, s*0.58], [-1.56, 0.89, s*0.77], [-1.72, 0.47, s*0.72]
+        ], 0.035, 8, COL.boron, MAT.boron, false, 2);
+
+        // Reinforced Hot-Stamped B-Pillar
+        b.addPolylineTube([
+          [-0.15, 0.25, s*0.79], [-0.15, 0.78, s*0.77], [-0.17, 1.33, s*0.59]
+        ], 0.042, 8, COL.boron, MAT.boron, false, 2);
+
+        // Rear Longitudinal Rails & Rear Shock Towers
+        b.addPolylineTube([
+          [-0.95, 0.26, s*0.52], [-1.15, 0.43, s*0.52], [-1.62, 0.45, s*0.50], [-2.08, 0.47, s*0.48]
+        ], 0.036, 8, COL.hss, MAT.hss, false, 2);
+        b.addCylinder([-1.40, 0.43, s*0.54], [-1.40, 0.71, s*0.53], 0.095, 0.074, 14, COL.aluCrash, MAT.aluCast, true, 4);
+      }
+
+      // Billet Aluminum Front Strut Tower Cross-Brace
+      b.addPolylineTube([
+        [1.36, 0.76, -0.49], [1.26, 0.79, -0.22], [1.26, 0.79, 0.22], [1.36, 0.76, 0.49]
+      ], 0.017, 8, COL.aluCrash, MAT.aluBillet, false, 2);
+
+      // Front Radiator Core Support Frame
+      b.addCylinder([1.95, 0.64, -0.58], [1.95, 0.64, 0.58], 0.024, 0.024, 8, COL.hss, MAT.hss);
+      b.addCylinder([1.95, 0.26, -0.52], [1.95, 0.26, 0.52], 0.024, 0.024, 8, COL.hss, MAT.hss);
+      for (const s of [-1, 1]) b.addCylinder([1.95, 0.26, s*0.52], [1.95, 0.64, s*0.58], 0.022, 0.022, 8, COL.hss, MAT.hss);
+
+      // Firewall Bulkhead + Cowl Crossbeam + Stamped Floor Pan
+      b.addBox(0.82, 0.55, 0, 0.036, 0.56, 1.48, COL.biwFloor, MAT.darkSteel, 0, 0, 0, false);
+      b.addBox(-0.10, 0.23, 0, 1.72, 0.018, 1.44, COL.biwFloor, MAT.darkSteel, 0, 0, 0, false);
+      b.addCylinder([0.78, 0.87, -0.77], [0.78, 0.87, 0.77], 0.032, 0.032, 8, COL.boron, MAT.boron);
+
+      // Roof Cross-Bows + Floor Lateral Boron Crossmembers
+      b.addCylinder([0.22, 1.32, -0.59], [0.22, 1.32, 0.59], 0.026, 0.026, 8, COL.hss, MAT.hss);
+      b.addCylinder([-0.17, 1.34, -0.58], [-0.17, 1.34, 0.58], 0.029, 0.029, 8, COL.boron, MAT.boron);
+      b.addCylinder([-0.78, 1.30, -0.57], [-0.78, 1.30, 0.57], 0.026, 0.026, 8, COL.hss, MAT.hss);
+      for (const cx of [0.54, 0.16, -0.15, -0.52, -0.92]) {
+        b.addBox(cx, 0.255, 0, 0.068, 0.055, 1.50, COL.boron, MAT.boron);
+      }
+      // Central Transmission Tunnel Backbone + Rear Deck Brace
+      for (const s of [-1, 1]) {
+        b.addCylinder([0.80, 0.44, s*0.14], [-0.90, 0.42, s*0.14], 0.022, 0.022, 8, COL.hss, MAT.hss);
+      }
+      b.addCylinder([-1.40, 0.71, -0.54], [-1.40, 0.71, 0.54], 0.026, 0.026, 8, COL.hss, MAT.hss);
+      b.addCylinder([-1.72, 0.47, -0.70], [-1.72, 0.47, 0.70], 0.026, 0.026, 8, COL.hss, MAT.hss);
+    }
+  });
+
+  // ---------- 3. POWERTRAIN (V6 3.0T Twin-Turbo Showpiece + 8AT + Cooling + Quad Exhaust) ----------
+  addPart({
+    id: 'engine_gearbox', sysId: 'powertrain', name: '3.0T V6 双涡轮发动机与 8AT 变速箱',
+    explode: [0.40, 0.16, 0],
+    build(b) {
+      // Finned Aluminum Sump + Deep-Skirt V6 Engine Block
+      b.addBox(1.36, 0.285, 0, 0.52, 0.09, 0.28, COL.damper, MAT.darkSteel);
+      b.addBox(1.36, 0.425, 0, 0.56, 0.20, 0.34, COL.engineBlk, MAT.aluCast);
+
+      // Twin 60-Degree V6 Cylinder Heads, Crimson DOHC Valve Covers, 6 Coils & 6 Intake Runners
+      for (const s of [-1, 1]) {
+        b.addBox(1.36, 0.555, s*0.16, 0.54, 0.115, 0.155, COL.engineBlk, MAT.aluCast, s*0.52, 0, 0);
+        b.addBox(1.36, 0.625, s*0.20, 0.52, 0.052, 0.145, COL.valveCov, MAT.caliper, s*0.52, 0, 0);
+        // Brushed Aluminum Accent Rail on Valve Cover
+        b.addBox(1.36, 0.652, s*0.215, 0.48, 0.012, 0.036, COL.intake, MAT.aluBillet, s*0.52, 0, 0, false);
+
+        // 3 Cylinders per Bank: Ignition Coils + Individual Curved Intake Runners + 3-into-1 Exhaust Headers!
+        for (const ox of [1.20, 1.36, 1.52]) {
+          b.addCylinder([ox, 0.635, s*0.20], [ox, 0.688, s*0.225], 0.020, 0.018, 10, COL.damper, MAT.plastic);
+          b.addCylinder([ox, 0.684, s*0.222], [ox, 0.698, s*0.228], 0.022, 0.022, 10, COL.caliper, MAT.caliper);
+          // Curved cast-aluminum intake manifold runner into central plenum
+          b.addPolylineTube([
+            [ox, 0.59, s*0.13], [ox, 0.68, s*0.09], [ox, 0.70, s*0.02]
+          ], 0.020, 8, COL.intake, MAT.aluBillet, false, 2);
+          // 3-into-1 Copper-Bronze Tubular Exhaust Header feeding Turbocharger!
+          b.addPolylineTube([
+            [ox, 0.50, s*0.23], [ox*0.5 + 1.31*0.5, 0.46, s*0.30], [1.31, 0.43, s*0.29]
+          ], 0.017, 7, COL.header, MAT.copper, false, 2);
+        }
+
+        // Twin Turbocharger Assemblies (Bronze Turbine + Silver Compressor Scroll + Charge Pipe!)
+        b.addCylinder([1.27, 0.43, s*0.29], [1.36, 0.43, s*0.29], 0.066, 0.062, 14, COL.turboHot, MAT.copper);
+        b.addCylinder([1.36, 0.43, s*0.29], [1.46, 0.43, s*0.29], 0.072, 0.064, 14, COL.intake, MAT.aluBillet);
+        // Intercooler Charge Pipe with Blue Silicone Coupler
+        b.addPolylineTube([
+          [1.46, 0.43, s*0.29], [1.68, 0.36, s*0.34], [1.94, 0.29, s*0.32]
+        ], 0.022, 8, COL.intake, MAT.aluBillet, false, 2);
+        b.addCylinder([1.52, 0.41, s*0.31], [1.59, 0.39, s*0.32], 0.026, 0.026, 10, COL.silicone, MAT.plastic);
+      }
+
+      // Twin-Plenum Carbon & Billet Center Airbox + Dual Throttle Body
+      b.addBox(1.37, 0.70, 0, 0.46, 0.065, 0.15, COL.carbon, MAT.carbon);
+      b.addBox(1.37, 0.735, 0, 0.42, 0.014, 0.09, COL.intake, MAT.aluBillet, 0, 0, 0, false);
+      b.addCylinder([1.60, 0.69, 0], [1.74, 0.65, 0], 0.044, 0.042, 12, COL.intake, MAT.aluBillet);
+
+      // Front Accessory Pulleys + Serpentine Belt
+      const pulleys = [
+        [1.66, 0.37, 0.0, 0.064],
+        [1.66, 0.51, 0.13, 0.042],
+        [1.66, 0.51, -0.13, 0.042],
+        [1.66, 0.45, 0.0, 0.036]
+      ];
+      for (const [px, py, pz, pr] of pulleys) {
+        b.addCylinder([px-0.018, py, pz], [px+0.018, py, pz], pr, pr, 16, COL.billet, MAT.aluBillet);
+        b.addCylinder([px+0.015, py, pz], [px+0.026, py, pz], pr*0.42, pr*0.42, 10, COL.damper, MAT.darkSteel);
+      }
+      b.addPolylineTube([
+        [1.66, 0.31, 0.0], [1.66, 0.51, 0.165], [1.66, 0.545, 0.11],
+        [1.66, 0.485, 0.0], [1.66, 0.545, -0.11], [1.66, 0.51, -0.165], [1.66, 0.31, 0.0]
+      ], 0.008, 6, COL.tire, MAT.tire, false, 0);
+
+      // Multi-Core Aluminum Radiator + Shroud + Finned Front-Mount Intercooler (FMIC)
+      b.addBox(1.90, 0.46, 0, 0.055, 0.34, 0.74, COL.radiator, MAT.aluCast);
+      for (const s of [-1, 1]) {
+        b.addBox(1.90, 0.46, s*0.38, 0.068, 0.35, 0.045, COL.damper, MAT.plastic);
+      }
+      b.addBox(1.96, 0.27, 0, 0.068, 0.115, 0.66, COL.billet, MAT.aluBillet); // FMIC Intercooler
+      b.addPolylineTube([[1.64, 0.58, 0.08], [1.78, 0.61, 0.22], [1.88, 0.57, 0.30]], 0.020, 8, COL.damper, MAT.tire, false, 2);
+      b.addPolylineTube([[1.64, 0.34, -0.09], [1.78, 0.33, -0.22], [1.88, 0.34, -0.30]], 0.020, 8, COL.damper, MAT.tire, false, 2);
+
+      // 8AT Longitudinal Transmission (Tapered Ribbed Bellhousing + Main Case + Pan)
+      b.addCylinder([1.08, 0.37, 0], [0.82, 0.36, 0], 0.195, 0.140, 16, COL.gearbox, MAT.aluCast);
+      b.addCylinder([0.82, 0.36, 0], [0.36, 0.345, 0], 0.135, 0.095, 14, COL.gearbox, MAT.aluCast);
+      b.addCylinder([0.36, 0.345, 0], [0.24, 0.335, 0], 0.092, 0.058, 12, COL.gearbox, MAT.aluCast);
+      for (const rx of [0.74, 0.64, 0.54, 0.44]) {
+        b.addCylinder([rx, 0.352, 0], [rx+0.018, 0.352, 0], 0.140, 0.140, 14, COL.engineBlk, MAT.aluCast);
+      }
+      b.addBox(0.62, 0.255, 0, 0.38, 0.055, 0.18, COL.damper, MAT.darkSteel);
+    }
+  });
+
+  // Spinning Twin 7-Blade Radiator Cooling Fans
+  for (const s of [-1, 1]) {
+    addPart({
+      id: s < 0 ? 'fan_L' : 'fan_R', sysId: 'powertrain', name: '电子散热风扇',
+      explode: [0.40, 0.16, 0], pivot: [1.85, 0.46, s*0.185], anim: 'fan',
+      build(b) {
+        const cx = 1.85, cy = 0.46, cz = s*0.185;
+        b.addCylinder([cx-0.018, cy, cz], [cx+0.018, cy, cz], 0.036, 0.036, 12, COL.damper, MAT.plastic);
+        for (let i = 0; i < 7; i++) {
+          const a = (i / 7) * Math.PI * 2;
+          const p2 = [cx - 0.008, cy + Math.cos(a)*0.135, cz + Math.sin(a)*0.135];
+          b.addCylinder([cx, cy, cz], p2, 0.012, 0.022, 6, COL.damper, MAT.plastic);
+        }
+      }
+    });
+  }
+
+  // Dual Stainless Exhaust with Cats, X-Pipe & Quad Beveled Chrome Tips
+  addPart({
+    id: 'exhaust', sysId: 'powertrain', name: '双边四出催化排气系统',
+    explode: [-0.10, -0.52, 0],
+    build(b) {
+      for (const s of [-1, 1]) {
+        b.addPolylineTube([
+          [1.25, 0.42, s*0.29], [1.04, 0.32, s*0.24], [0.76, 0.225, s*0.18],
+          [0.30, 0.215, s*0.12], [-0.16, 0.215, s*0.075], [-0.95, 0.225, s*0.13],
+          [-1.25, 0.24, s*0.28], [-1.62, 0.265, s*0.44], [-1.88, 0.27, s*0.49]
+        ], 0.025, 10, COL.exhaust, MAT.aluBillet, false, 2);
+        // Catalytic Converter
+        b.addCylinder([0.84, 0.235, s*0.195], [0.58, 0.22, s*0.155], 0.056, 0.056, 12, COL.turboHot, MAT.copper);
+        // Rear Muffler Canister + Quad Chrome Exhaust Tips (2 per side!)
+        b.addCylinder([-1.76, 0.27, s*0.49], [-2.08, 0.27, s*0.50], 0.076, 0.076, 14, COL.exhaust, MAT.aluBillet);
+        for (const dz of [-0.055, 0.055]) {
+          b.addCylinder([-2.08, 0.27, s*0.50 + dz], [-2.29, 0.27, s*0.50 + dz], 0.040, 0.042, 14, COL.intake, MAT.chrome, false);
+          b.addCylinder([-2.24, 0.27, s*0.50 + dz], [-2.292, 0.27, s*0.50 + dz], 0.035, 0.035, 12, COL.tire, MAT.tire, true);
+        }
+      }
+      // Central X-Pipe Resonator
+      b.addBox(-0.16, 0.215, 0, 0.36, 0.072, 0.24, COL.exhaust, MAT.aluBillet);
+    }
+  });
+
+  // ---------- 4. CHASSIS SUBFRAMES & PRECISION INDEPENDENT SUSPENSION ----------
+  addPart({
+    id: 'chassis_susp', sysId: 'chassis', name: '铝制副车架与前双叉臂/后五连杆悬架',
+    explode: [0, -0.22, 0],
+    build(b) {
+      // Front Cast-Aluminum Perimeter Subframe
+      b.addPolylineTube([
+        [1.76, 0.24, -0.40], [1.76, 0.24, 0.40], [0.92, 0.24, 0.42],
+        [0.92, 0.24, -0.42], [1.76, 0.24, -0.40]
+      ], 0.032, 10, COL.subframe, MAT.aluCast, false, 0);
+      b.addCylinder([1.39, 0.24, -0.41], [1.39, 0.24, 0.41], 0.028, 0.028, 10, COL.subframe, MAT.aluCast);
+      // Rear Hollow Aluminum Subframe Cradle
+      b.addPolylineTube([
+        [-1.06, 0.26, -0.44], [-1.06, 0.26, 0.44], [-1.70, 0.27, 0.44],
+        [-1.70, 0.27, -0.44], [-1.06, 0.26, -0.44]
+      ], 0.032, 10, COL.subframe, MAT.aluCast, false, 0);
+
+      // Anodized Blue Front & Rear Anti-Roll Sway Bars + Drop Links
+      b.addPolylineTube([
+        [1.42, 0.26, -0.56], [1.66, 0.25, -0.46], [1.66, 0.25, 0.46], [1.42, 0.26, 0.56]
+      ], 0.015, 8, COL.swaybar, MAT.caliper, false, 2);
+      b.addPolylineTube([
+        [-1.42, 0.28, -0.56], [-1.64, 0.28, -0.46], [-1.64, 0.28, 0.46], [-1.42, 0.28, 0.56]
+      ], 0.014, 8, COL.swaybar, MAT.caliper, false, 2);
+
+      for (const s of [-1, 1]) {
+        // FRONT FORGED BILLET DOUBLE-WISHBONE
+        b.addCylinder([1.15, 0.24, s*0.39], [1.39, 0.23, s*0.64], 0.022, 0.018, 10, COL.billet, MAT.aluBillet);
+        b.addCylinder([1.61, 0.24, s*0.39], [1.39, 0.23, s*0.64], 0.022, 0.018, 10, COL.billet, MAT.aluBillet);
+        b.addCylinder([1.24, 0.52, s*0.45], [1.39, 0.49, s*0.63], 0.017, 0.015, 10, COL.billet, MAT.aluBillet);
+        b.addCylinder([1.54, 0.52, s*0.45], [1.39, 0.49, s*0.63], 0.017, 0.015, 10, COL.billet, MAT.aluBillet);
+        // Subframe bushing sleeves
+        for (const bx of [1.15, 1.61]) b.addCylinder([bx-0.025, 0.24, s*0.39], [bx+0.025, 0.24, s*0.39], 0.028, 0.028, 10, COL.damper, MAT.darkSteel);
+
+        // Coilover Threaded Shock + Gold 8-Turn Helical Spring + Red Perches + Remote Reservoir!
+        b.addCylinder([1.39, 0.25, s*0.54], [1.36, 0.73, s*0.49], 0.024, 0.018, 12, COL.damper, MAT.darkSteel);
+        b.addCylinder([1.385, 0.32, s*0.53], [1.382, 0.345, s*0.526], 0.056, 0.056, 14, COL.caliper, MAT.caliper);
+        b.addCylinder([1.366, 0.665, s*0.498], [1.363, 0.690, s*0.495], 0.056, 0.056, 14, COL.caliper, MAT.caliper);
+        b.addHelixSpring([1.384, 0.34, s*0.528], [1.365, 0.67, s*0.498], 0.048, 0.010, 8, COL.spring, MAT.spring);
+        b.addCylinder([1.32, 0.46, s*0.49], [1.31, 0.62, s*0.48], 0.024, 0.024, 10, COL.anodGold, MAT.aluBillet); // nitrogen canister
+
+        // REAR 5-LINK INDEPENDENT SUSPENSION
+        b.addCylinder([-1.39, 0.24, s*0.65], [-1.39, 0.47, s*0.64], 0.032, 0.028, 10, COL.billet, MAT.aluBillet);
+        b.addCylinder([-1.34, 0.26, s*0.42], [-1.39, 0.25, s*0.65], 0.022, 0.020, 10, COL.billet, MAT.aluBillet);
+        b.addCylinder([-1.56, 0.27, s*0.42], [-1.43, 0.28, s*0.65], 0.016, 0.016, 10, COL.billet, MAT.aluBillet);
+        b.addCylinder([-1.28, 0.46, s*0.44], [-1.39, 0.46, s*0.64], 0.016, 0.016, 10, COL.billet, MAT.aluBillet);
+        b.addCylinder([-1.52, 0.46, s*0.44], [-1.42, 0.46, s*0.64], 0.015, 0.015, 10, COL.billet, MAT.aluBillet);
+        b.addCylinder([-0.96, 0.27, s*0.56], [-1.39, 0.29, s*0.65], 0.020, 0.018, 10, COL.subframe, MAT.aluCast);
+        b.addHelixSpring([-1.34, 0.28, s*0.53], [-1.34, 0.61, s*0.52], 0.046, 0.010, 7, COL.spring, MAT.spring);
+        b.addCylinder([-1.46, 0.26, s*0.55], [-1.42, 0.68, s*0.53], 0.022, 0.017, 12, COL.anodGold, MAT.aluBillet);
+      }
+    }
+  });
+
+  // Steerable CNC Front Steering Knuckles
+  for (const s of [-1, 1]) {
+    addPart({
+      id: s < 0 ? 'knuckle_L' : 'knuckle_R', sysId: 'chassis', name: '锻造前转向节',
+      explode: [0, -0.22, s*0.10], pivot: [1.39, 0.335, s*0.65], anim: 'steer_only',
+      build(b) {
+        b.addCylinder([1.39, 0.23, s*0.65], [1.39, 0.49, s*0.64], 0.032, 0.028, 12, COL.billet, MAT.aluBillet);
+        b.addCylinder([1.39, 0.335, s*0.64], [1.39, 0.335, s*0.735], 0.050, 0.046, 12, COL.damper, MAT.darkSteel);
+        b.addCylinder([1.39, 0.29, s*0.64], [1.50, 0.28, s*0.62], 0.016, 0.014, 8, COL.billet, MAT.aluBillet);
+      }
+    });
+  }
+
+  // ---------- 5. DRIVETRAIN, ACTIVE STEERING & ENERGY MODULE ----------
+  addPart({
+    id: 'driveshaft', sysId: 'drivetrain', name: '中央碳纤合金传动轴',
+    explode: [0, -0.34, 0], pivot: [-0.45, 0.335, 0], anim: 'driveshaft',
+    build(b) {
+      b.addCylinder([0.24, 0.335, 0], [-1.22, 0.335, 0], 0.034, 0.034, 14, COL.driveShaft, MAT.aluBillet);
+      b.addBox(0.22, 0.335, 0, 0.072, 0.088, 0.088, COL.billet, MAT.aluBillet);
+      b.addBox(-1.20, 0.335, 0, 0.072, 0.088, 0.088, COL.billet, MAT.aluBillet);
+      b.addCylinder([-0.50, 0.335, 0], [-0.44, 0.335, 0], 0.052, 0.052, 12, COL.damper, MAT.darkSteel);
+    }
+  });
+
+  addPart({
+    id: 'diff_axles_tank', sysId: 'drivetrain', name: '限滑差速器、半轴与鞍型能源包',
+    explode: [0, -0.34, 0],
+    build(b) {
+      // Finned Rear LSD Differential
+      b.addBox(-1.39, 0.335, 0, 0.26, 0.21, 0.23, COL.diffCase, MAT.aluCast);
+      for (const fy of [0.27, 0.31, 0.35, 0.39]) {
+        b.addBox(-1.525, fy, 0, 0.02, 0.012, 0.19, COL.billet, MAT.aluBillet, 0, 0, 0, false);
+      }
+      b.addCylinder([-1.24, 0.335, 0], [-1.39, 0.335, 0], 0.07, 0.10, 12, COL.diffCase, MAT.aluCast);
+      // Rear Half-Shafts + Ribbed CV Boots
+      for (const s of [-1, 1]) {
+        b.addCylinder([-1.39, 0.335, s*0.11], [-1.39, 0.335, s*0.66], 0.022, 0.022, 12, COL.driveShaft, MAT.aluBillet);
+        b.addCylinder([-1.39, 0.335, s*0.14], [-1.39, 0.335, s*0.23], 0.045, 0.034, 12, COL.tire, MAT.tire);
+        b.addCylinder([-1.39, 0.335, s*0.55], [-1.39, 0.335, s*0.64], 0.034, 0.045, 12, COL.tire, MAT.tire);
+      }
+      // Underfloor Saddle Fuel Tank / PHEV Battery Pack + Aluminum Skid Plate + HV Cables
+      for (const s of [-1, 1]) {
+        b.addBox(-0.72, 0.31, s*0.37, 0.48, 0.14, 0.34, COL.hvPack, MAT.darkSteel);
+        b.addBox(-0.72, 0.236, s*0.37, 0.46, 0.014, 0.32, COL.aluCrash, MAT.aluBillet, 0, 0, 0, false);
+      }
+      b.addBox(-0.72, 0.39, 0, 0.44, 0.06, 0.44, COL.hvPack, MAT.darkSteel);
+      b.addPolylineTube([
+        [-0.48, 0.28, -0.22], [0.20, 0.26, -0.21], [0.85, 0.28, -0.22], [1.15, 0.36, -0.20]
+      ], 0.013, 8, COL.hvCable, MAT.caliper, false, 2);
+    }
+  });
+
+  addPart({
+    id: 'steering_rack', sysId: 'drivetrain', name: 'EPS 齿轮齿条转向系统',
+    explode: [0.10, -0.18, 0],
+    build(b) {
+      b.addCylinder([1.51, 0.28, -0.44], [1.51, 0.28, 0.44], 0.028, 0.028, 12, COL.steerRack, MAT.aluBillet);
+      b.addCylinder([1.51, 0.28, -0.34], [1.51, 0.28, -0.18], 0.052, 0.052, 12, COL.diffCase, MAT.aluCast);
+      for (const s of [-1, 1]) {
+        b.addCylinder([1.51, 0.28, s*0.42], [1.51, 0.28, s*0.50], 0.036, 0.024, 10, COL.tire, MAT.tire);
+        b.addCylinder([1.51, 0.28, s*0.49], [1.50, 0.28, s*0.62], 0.013, 0.013, 8, COL.billet, MAT.chrome);
+      }
+      b.addPolylineTube([
+        [1.51, 0.30, -0.34], [1.12, 0.52, -0.36], [0.43, 0.85, -0.36]
+      ], 0.020, 10, COL.steerRack, MAT.aluBillet, false, 2);
+    }
+  });
+
+  addPart({
+    id: 'steer_wheel', sysId: 'drivetrain', name: '平底运动方向盘',
+    explode: [0.10, 0.24, -0.10], pivot: [0.41, 0.86, -0.36], anim: 'steer_wheel',
+    build(b) {
+      const cx = 0.41, cy = 0.86, cz = -0.36;
+      const tilt = 0.42, ct = Math.cos(tilt), st = Math.sin(tilt);
+      const pts = [];
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        const r = 0.165;
+        let ly = Math.cos(a) * r, lz = Math.sin(a) * r;
+        if (ly < -0.135) ly = -0.135; // sporty flat bottom!
+        pts.push([cx - ly*st, cy + ly*ct, cz + lz]);
+      }
+      b.addPolylineTube(pts, 0.018, 8, COL.seatDark, MAT.leather, true, 0);
+      // Red 12-o'clock centering stripe
+      b.addCylinder([cx - 0.165*st, cy + 0.165*ct, cz - 0.014], [cx - 0.165*st, cy + 0.165*ct, cz + 0.014], 0.020, 0.020, 8, COL.caliper, MAT.caliper);
+      b.addCylinder([cx+0.02, cy-0.01, cz], [cx-0.032, cy+0.012, cz], 0.054, 0.048, 14, COL.seatDark, MAT.leather);
+      for (const ang of [Math.PI*0.5, -Math.PI*0.5, Math.PI]) {
+        const ly = Math.cos(ang)*0.145, lz = Math.sin(ang)*0.145;
+        b.addCylinder([cx, cy, cz], [cx - ly*st, cy + ly*ct, cz + lz], 0.015, 0.012, 8, COL.billet, MAT.aluBillet);
+      }
+    }
+  });
+
+  // ---------- 6. HIGH-DETAIL FORGED 10-SPOKE WHEELS, DRILLED ROTORS & 6-PISTON CALIPERS ----------
+  const wheelPos = [
+    { key: 'FL', x:  1.39, z: -0.79, s: -1, front: true },
+    { key: 'FR', x:  1.39, z:  0.79, s:  1, front: true },
+    { key: 'RL', x: -1.39, z: -0.79, s: -1, front: false },
+    { key: 'RR', x: -1.39, z:  0.79, s:  1, front: false }
+  ];
+
+  // Sculpted 15-point low-profile performance tire profile WITH circumferential rain grooves!
+  const tireProfile = [
+    [0.228, -0.112], [0.285, -0.124], [0.322, -0.112], [0.334, -0.088],
+    [0.335, -0.058], [0.328, -0.052], [0.335, -0.046],
+    [0.335, -0.008], [0.328,  0.000], [0.335,  0.008],
+    [0.335,  0.046], [0.328,  0.052], [0.335,  0.058],
+    [0.334,  0.088], [0.322,  0.112], [0.285,  0.124], [0.228,  0.112],
+    [0.228, -0.112]
+  ];
+
+  for (const w of wheelPos) {
+    addPart({
+      id: 'wheel_' + w.key, sysId: 'wheels', name: (w.front ? '前' : '后') + (w.s < 0 ? '左' : '右') + '10辐锻造车轮',
+      explode: [0, 0, w.s * 0.58], pivot: [w.x, 0.335, w.z], anim: w.front ? 'wheel_front' : 'wheel_rear',
+      build(b) {
+        const cx = w.x, cy = 0.335, cz = w.z, s = w.s;
+        b.addLatheZ(cx, cy, cz, tireProfile, 36, COL.tire, MAT.tire, (k) => {
+          if (k === 4 || k === 5 || k === 7 || k === 8 || k === 10 || k === 11) {
+            return { col: COL.tireGroove, mat: MAT.tire };
+          }
+          return null;
+        });
+        // Deep Stepped Forged Alloy Rim Barrel (dark inner barrel + bright machined outer lip!)
+        const rimProf = [
+          [0.212, -0.104], [0.230, -0.104], [0.230, 0.104], [0.214, 0.104],
+          [0.208,  0.082], [0.208, -0.092], [0.212, -0.104]
+        ];
+        b.addLatheZ(cx, cy, cz, rimProf, 32, COL.rim, MAT.aluBillet, (k) => {
+          if (k === 4 || k === 5) return { col: COL.rimDark, mat: MAT.darkSteel };
+          return null;
+        });
+        // Deep-Concave Hub + 5 Chrome Lug Bolts + 5-Twin-Spoke (10 tapered spokes!)
+        b.addCylinder([cx, cy, cz - s*0.035], [cx, cy, cz + s*0.048], 0.066, 0.056, 18, COL.rim, MAT.aluBillet);
+        b.addCylinder([cx, cy, cz + s*0.045], [cx, cy, cz + s*0.056], 0.028, 0.026, 14, COL.caliper, MAT.caliper); // center emblem cap
+        for (let i = 0; i < 5; i++) {
+          const base = (i / 5) * Math.PI * 2;
+          // Lug bolt
+          const lx = cx + Math.cos(base + 0.31)*0.042, ly = cy + Math.sin(base + 0.31)*0.042;
+          b.addCylinder([lx, ly, cz + s*0.044], [lx, ly, cz + s*0.058], 0.008, 0.007, 6, COL.intake, MAT.chrome);
+          // Concave twin Y-spokes sweeping outward from recessed hub to outer barrel lip
+          for (const dAng of [-0.15, 0.15]) {
+            const p0 = [cx + Math.cos(base)*0.048, cy + Math.sin(base)*0.048, cz + s*0.040];
+            const pM = [cx + Math.cos(base + dAng*0.45)*0.125, cy + Math.sin(base + dAng*0.45)*0.125, cz + s*0.068];
+            const p1 = [cx + Math.cos(base + dAng)*0.218, cy + Math.sin(base + dAng)*0.218, cz + s*0.096];
+            b.addCylinder(p0, pM, 0.015, 0.013, 8, COL.rim, MAT.aluBillet);
+            b.addCylinder(pM, p1, 0.013, 0.010, 8, COL.rim, MAT.aluBillet);
+          }
+        }
+      }
+    });
+
+    // Floating Cross-Drilled Ventilated Brake Rotor (dark center hat + bobbins + vented edge!)
+    addPart({
+      id: 'rotor_' + w.key, sysId: 'wheels', name: '浮动式打孔通风刹车盘',
+      explode: [0, 0, w.s * 0.34], pivot: [w.x, 0.335, w.z], anim: w.front ? 'wheel_front' : 'wheel_rear',
+      build(b) {
+        const rOut = w.front ? 0.180 : 0.162;
+        const cz = w.z - w.s * 0.032;
+        // Twin friction discs with dark ventilated air-gap core
+        b.addCylinder([w.x, 0.335, cz - 0.015], [w.x, 0.335, cz - 0.005], rOut, rOut, 28, COL.rotor, MAT.chrome);
+        b.addCylinder([w.x, 0.335, cz + 0.005], [w.x, 0.335, cz + 0.015], rOut, rOut, 28, COL.rotor, MAT.chrome);
+        b.addCylinder([w.x, 0.335, cz - 0.005], [w.x, 0.335, cz + 0.005], rOut - 0.006, rOut - 0.006, 20, COL.rotorHat, MAT.darkSteel);
+        // Anodized Aluminum Center Hat + 8 Floating Bobbins
+        b.addCylinder([w.x, 0.335, cz - 0.022], [w.x, 0.335, cz + 0.024], 0.092, 0.088, 18, COL.rotorHat, MAT.darkSteel);
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const bx = w.x + Math.cos(a)*0.094, by = 0.335 + Math.sin(a)*0.094;
+          b.addCylinder([bx, by, cz - 0.016], [bx, by, cz + 0.018], 0.007, 0.007, 6, COL.anodGold, MAT.aluBillet);
+        }
+      }
+    });
+
+    // Sculpted 6-Piston Monoblock Red Brake Caliper
+    addPart({
+      id: 'caliper_' + w.key, sysId: 'wheels', name: '六活塞红色制动卡钳',
+      explode: [0, 0.06, w.s * 0.22], pivot: [w.x, 0.335, w.z], anim: w.front ? 'steer_only' : null,
+      build(b) {
+        const cz = w.z - w.s * 0.032;
+        const signX = w.front ? -1 : 1;
+        const rC = w.front ? 0.155 : 0.140;
+        // 3-segment curved caliper housing hugging the rotor radius
+        for (const deg of [-24, 0, 24]) {
+          const rad = (deg * Math.PI) / 180;
+          const cx = w.x + signX * Math.cos(rad) * rC;
+          const cy = 0.335 + Math.sin(rad) * rC;
+          b.addBox(cx, cy, cz, 0.072, 0.074, 0.078, COL.caliper, MAT.caliper, 0, 0, signX * rad);
+        }
+        // Machined silver caliper crossover bridge
+        b.addBox(w.x + signX*(rC + 0.026), 0.335, cz, 0.016, 0.11, 0.038, COL.intake, MAT.aluBillet, 0, 0, 0, false);
+      }
+    });
+  }
+
+  // ---------- 7. CABIN & WRAP-AROUND COCKPIT LAYOUT ----------
+  addPart({
+    id: 'cabin_layout', sysId: 'cabin', name: '环抱式座舱与运动桶椅',
+    explode: [0, 0.24, 0],
+    build(b) {
+      // Sculpted Wrap-Around Dashboard + Curved Luminous OLED Dual Screens
+      b.addBox(0.64, 0.79, 0, 0.34, 0.15, 1.44, COL.seatDark, MAT.leather, 0, 0, 0, false);
+      b.addBox(0.56, 0.89, -0.34, 0.032, 0.105, 0.34, COL.carbon, MAT.carbon, 0, 0, -0.18, false);
+      b.addBox(0.542, 0.89, -0.34, 0.010, 0.088, 0.31, COL.oledCyan, MAT.oled, 0, 0, -0.18, false);
+      b.addBox(0.53, 0.86, 0.03, 0.032, 0.125, 0.26, COL.carbon, MAT.carbon, 0, 0, -0.22, false);
+      b.addBox(0.512, 0.86, 0.03, 0.010, 0.108, 0.23, COL.oledCyan, MAT.oled, 0, 0, -0.22, false);
+
+      // Center Console Tunnel + Brushed Aluminum Side Rails + Shifter
+      b.addBox(0.16, 0.48, 0, 0.74, 0.19, 0.23, COL.seatDark, MAT.leather, 0, 0, 0, false);
+      for (const s of [-1, 1]) {
+        b.addBox(0.18, 0.578, s*0.11, 0.68, 0.014, 0.016, COL.billet, MAT.aluBillet, 0, 0, 0, false);
+      }
+      b.addCylinder([0.28, 0.575, 0], [0.25, 0.66, 0], 0.014, 0.022, 10, COL.billet, MAT.chrome);
+
+      // Front Sculpted Sport Bucket Seats (with red accent stripes & deep bolsters)
+      for (const s of [-1, 1]) {
+        const sz = s * 0.38;
+        b.addBox(0.10, 0.39, sz, 0.46, 0.105, 0.43, COL.seatMid, MAT.leather, 0, 0, 0.09, false);
+        b.addBox(-0.14, 0.68, sz, 0.115, 0.54, 0.41, COL.seatMid, MAT.leather, 0, 0, 0.26, false);
+        b.addBox(-0.225, 1.00, sz, 0.085, 0.17, 0.21, COL.seatDark, MAT.leather, 0, 0, 0.14, false);
+        // Red center racing bolster trim
+        b.addBox(-0.10, 0.88, sz, 0.04, 0.035, 0.14, COL.seatTrim, MAT.caliper, 0, 0, 0.26, false);
+        for (const bs of [-1, 1]) {
+          b.addBox(0.12, 0.445, sz + bs*0.20, 0.42, 0.095, 0.072, COL.seatDark, MAT.leather, 0, 0, 0.08, false);
+          b.addBox(-0.11, 0.64, sz + bs*0.195, 0.11, 0.44, 0.072, COL.seatDark, MAT.leather, 0, 0, 0.26, false);
+        }
+      }
+      // Rear Contoured Bench Seat
+      b.addBox(-0.62, 0.45, 0, 0.46, 0.115, 1.24, COL.seatMid, MAT.leather, 0, 0, 0.06, false);
+      b.addBox(-0.88, 0.73, 0, 0.125, 0.50, 1.22, COL.seatMid, MAT.leather, 0, 0, 0.30, false);
+      for (const s of [-1, 1]) b.addBox(-0.98, 1.02, s*0.38, 0.085, 0.15, 0.21, COL.seatDark, MAT.leather, 0, 0, 0, false);
+      // Drilled Billet Sport Pedals
+      b.addBox(0.72, 0.36, -0.32, 0.025, 0.10, 0.048, COL.billet, MAT.aluBillet, 0, 0, 0.35, false);
+      b.addBox(0.72, 0.37, -0.41, 0.025, 0.08, 0.072, COL.billet, MAT.aluBillet, 0, 0, 0.35, false);
+    }
+  });
+
+  // ==================== Studio Floor Quad ====================
+  const floorQuad = new Float32Array([
+    -5.0, -0.002, -4.0,   5.0, -0.002, -4.0,   5.0, -0.002,  4.0,
+    -5.0, -0.002, -4.0,   5.0, -0.002,  4.0,  -5.0, -0.002,  4.0
+  ]);
+
+  // ==================== Application State ====================
+  const state = {
+    yaw: 0.66, pitch: 0.30, dist: 5.45, target: [0.0, 0.60, 0.0],
+    tYaw: 0.66, tPitch: 0.30, tDist: 5.45, tTarget: [0.0, 0.60, 0.0],
+    autoOrbit: true,
+    renderMode: 'cutaway', // 'cutaway' | 'xray' | 'solid' | 'wire'
+    paintKey: 'blue',
+    showLabels: false,
+    animate: true,
+    explode: 0.0, tExplode: 0.0,
+    steerDeg: 0.0, tSteerDeg: 0.0,
+    wheelAngle: 0.0, driveAngle: 0.0, fanAngle: 0.0,
+    selectedSys: 'biw', hoverSys: null,
+    visible: Object.fromEntries(SYSTEMS.map(s => [s.id, true])),
+    isLight: false
+  };
+
+  // ==================== WebGL PBR Studio Renderer ====================
+  const glCanvas = document.getElementById('glCanvas');
+  const hudCanvas = document.getElementById('hudCanvas');
+  const hudCtx = hudCanvas.getContext('2d');
+  const viewport = document.getElementById('viewport');
+
+  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: true, preserveDrawingBuffer: false });
+  let glReady = false;
+  let progPBR = null, progLine = null, progFloor = null;
+  let floorBuf = null;
+  let locPBR = null, locLine = null, locFloor = null;
+
+  function compileShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error('Shader error:', gl.getShaderInfoLog(s));
+      return null;
+    }
+    return s;
+  }
+  function createProgram(vs, fs) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vs));
+    gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(p);
+    return p;
+  }
+
+  if (gl) {
+    const pbrVS = `
+      attribute vec3 aPos;
+      attribute vec3 aNorm;
+      attribute vec3 aCol;
+      attribute vec3 aMat;
+      uniform mat4 uModel;
+      uniform mat4 uViewProj;
+      varying vec3 vWorldPos;
+      varying vec3 vLocalPos;
+      varying vec3 vNormal;
+      varying vec3 vCol;
+      varying vec3 vMat;
+      void main() {
+        vec4 wp = uModel * vec4(aPos, 1.0);
+        vWorldPos = wp.xyz;
+        vLocalPos = aPos;
+        vNormal = mat3(uModel) * aNorm;
+        vCol = aCol;
+        vMat = aMat;
+        gl_Position = uViewProj * wp;
+      }
+    `;
+    const pbrFS = `
+      #ifdef GL_FRAGMENT_PRECISION_HIGH
+      precision highp float;
+      #else
+      precision mediump float;
+      #endif
+      varying vec3 vWorldPos;
+      varying vec3 vLocalPos;
+      varying vec3 vNormal;
+      varying vec3 vCol;
+      varying vec3 vMat;
+      uniform vec3 uEye;
+      uniform vec3 uPaintColor;
+      uniform float uUsePaint;
+      uniform float uCutaway;
+      uniform float uXray;
+      uniform float uHighlight;
+      uniform float uLightTheme;
+
+      vec3 sampleStudioEnv(vec3 R, float rough, float isLight) {
+        float y = R.y;
+        vec3 gnd = isLight > 0.5 ? vec3(0.42, 0.46, 0.52) : vec3(0.06, 0.08, 0.12);
+        vec3 hor = isLight > 0.5 ? vec3(0.84, 0.88, 0.93) : vec3(0.18, 0.24, 0.34);
+        vec3 sky = isLight > 0.5 ? vec3(0.98, 0.99, 1.00) : vec3(0.30, 0.38, 0.52);
+        vec3 env = mix(gnd, hor, smoothstep(-0.24, 0.08, y));
+        env = mix(env, sky, smoothstep(0.08, 0.72, y));
+        float dy = (y + 0.03) * 8.5;
+        float darkLine = exp(-dy * dy);
+        env *= (1.0 - darkLine * (isLight > 0.5 ? 0.40 : 0.58));
+        float w = 4.6 - rough * 2.8;
+        float dStrip = abs(abs(R.z) - 0.30) * w;
+        float strip = smoothstep(0.28, 0.92, y) * exp(-dStrip * dStrip);
+        float dKey = length(R - normalize(vec3(0.52, 0.68, 0.50))) * (3.0 - rough * 1.8);
+        float dRim = length(R - normalize(vec3(-0.68, 0.42, -0.58))) * (2.5 - rough * 1.4);
+        float keyBox = exp(-dKey * dKey);
+        float rimBox = exp(-dRim * dRim);
+        env += vec3(1.25, 1.28, 1.35) * strip * (1.15 - rough * 0.65);
+        env += vec3(1.10, 1.05, 0.98) * keyBox * (0.95 - rough * 0.50);
+        env += vec3(0.55, 0.82, 1.15) * rimBox * (0.65 - rough * 0.30);
+        return env;
+      }
+
+      vec3 acesFilm(vec3 x) {
+        return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+      }
+
+      void main() {
+        float seamGlow = 0.0;
+        if (uCutaway > 0.5) {
+          if (vLocalPos.z > 0.022) discard;
+          if (vLocalPos.z > -0.004) seamGlow = 1.0;
+        }
+
+        vec3 N = normalize(vNormal);
+        if (!gl_FrontFacing) N = -N;
+        vec3 V = normalize(uEye - vWorldPos);
+        vec3 R = reflect(-V, N);
+        float NdotV = clamp(dot(N, V), 0.001, 0.9999);
+
+        float rough = clamp(vMat.x, 0.04, 0.95);
+        float metal = clamp(vMat.y, 0.0, 1.0);
+        float coat  = vMat.z;
+
+        vec3 baseCol = vCol;
+        if (uUsePaint > 0.5 && vCol.r > 0.95 && vCol.g > 0.95 && vCol.b > 0.95) {
+          baseCol = uPaintColor;
+        }
+        vec3 albedo = pow(max(baseCol, vec3(0.0001)), vec3(2.2));
+
+        if (coat > 1.5) {
+          vec3 em = albedo * (coat * 1.15);
+          gl_FragColor = vec4(pow(max(acesFilm(em), vec3(0.0001)), vec3(1.0 / 2.2)), 1.0);
+          return;
+        }
+
+        vec3 L1 = normalize(vec3(0.62, 1.05, 0.72));
+        vec3 L2 = normalize(vec3(-0.82, 0.45, -0.58));
+        float d1 = max(dot(N, L1), 0.0);
+        float d2 = max(dot(N, L2), 0.0);
+        float hemi = 0.5 + 0.5 * N.y;
+        float groundAO = smoothstep(-0.08, 0.42, vWorldPos.y) * 0.45 + 0.55;
+
+        vec3 ambDiff = mix(vec3(0.08, 0.10, 0.13), vec3(0.24, 0.28, 0.34), hemi);
+        if (uLightTheme > 0.5) ambDiff *= 1.35;
+        vec3 diff = albedo * (1.0 - metal * 0.88) * (ambDiff + vec3(1.05, 1.02, 0.98) * d1 * 0.72 + vec3(0.55, 0.70, 0.92) * d2 * 0.28);
+
+        vec3 F0 = mix(vec3(0.04), albedo, metal);
+        float fresnel = pow(1.0 - NdotV, 5.0);
+        vec3 F = F0 + (max(vec3(1.0 - rough), F0) - F0) * fresnel;
+        vec3 envRefl = sampleStudioEnv(R, rough, uLightTheme);
+
+        vec3 H1 = normalize(L1 + V);
+        float NdotH = clamp(dot(N, H1), 0.0001, 1.0);
+        float specPow = mix(128.0, 10.0, rough * rough);
+        float s1 = pow(NdotH, specPow) * (1.2 - rough * 0.85);
+        vec3 spec = envRefl * F * (0.65 + metal * 0.55) + mix(vec3(1.0), albedo, metal) * s1 * 0.65;
+
+        if (coat > 0.05) {
+          float coatF = 0.04 + 0.96 * fresnel;
+          vec3 coatEnv = sampleStudioEnv(R, 0.06, uLightTheme);
+          float cSpec = pow(NdotH, 160.0);
+          spec += (coatEnv * coatF * 0.65 + vec3(cSpec) * 0.85) * min(coat, 1.0);
+        }
+
+        vec3 col = (diff + spec) * groundAO;
+
+        if (uHighlight > 0.01) {
+          float rim = pow(1.0 - NdotV, 2.5);
+          col += vec3(0.18, 0.68, 1.0) * rim * 0.55 * uHighlight + vec3(0.03, 0.07, 0.12) * uHighlight;
+        }
+        if (seamGlow > 0.5) {
+          col = vec3(0.35, 0.88, 1.15);
+        }
+
+        float alpha = 1.0;
+        if (uXray > 0.5) {
+          float edge = pow(1.0 - NdotV, 2.1);
+          vec3 crystalEnv = sampleStudioEnv(R, 0.05, uLightTheme);
+          col = mix(albedo * 0.55 + crystalEnv * 0.45, vec3(0.52, 0.88, 1.15), edge * 0.72);
+          alpha = clamp(0.06 + edge * 0.52 + length(crystalEnv) * 0.05, 0.06, 0.66);
+        }
+
+        col = pow(max(acesFilm(col), vec3(0.0001)), vec3(1.0 / 2.2));
+        gl_FragColor = vec4(col, alpha);
+      }
+    `;
+
+    const floorVS = `
+      attribute vec3 aPos;
+      uniform mat4 uViewProj;
+      varying vec3 vPos;
+      void main() {
+        vPos = aPos;
+        gl_Position = uViewProj * vec4(aPos, 1.0);
+      }
+    `;
+    const floorFS = `
+      #ifdef GL_FRAGMENT_PRECISION_HIGH
+      precision highp float;
+      #else
+      precision mediump float;
+      #endif
+      varying vec3 vPos;
+      uniform float uLightTheme;
+      uniform float uExplode;
+      void main() {
+        vec2 p = vPos.xz;
+        float r = length(p * vec2(0.82, 1.15));
+        float radialFade = 1.0 - smoothstep(1.6, 3.6, r);
+        if (radialFade < 0.005) discard;
+
+        // Procedural crisp engineering grid (0.5m major, 0.25m minor)
+        vec2 g1 = abs(fract(p * 2.0 - 0.5) - 0.5) / 0.018;
+        float grid = 1.0 - min(min(g1.x, g1.y), 1.0);
+        // Turntable reference rings
+        float ring1 = 1.0 - smoothstep(0.0, 0.024, abs(length(p) - 2.65));
+        float ring2 = 1.0 - smoothstep(0.0, 0.016, abs(length(p) - 2.75));
+        float axisLine = (1.0 - smoothstep(0.0, 0.014, abs(p.y))) * step(abs(p.x), 2.75);
+
+        // Soft Ambient Occlusion Contact Shadow under chassis
+        vec2 ch = abs(p) - vec2(1.85, 0.72);
+        float chDist = length(max(ch, 0.0)) + min(max(ch.x, ch.y), 0.0);
+        float chassisShadow = (1.0 - smoothstep(-0.20, 0.55 + uExplode * 0.35, chDist)) * (0.48 - uExplode * 0.22);
+
+        // 4 Focused Tire Contact Patch Shadows (follow lateral wheel explosion!)
+        float wz = 0.79 + uExplode * 0.58;
+        float wShadow = 0.0;
+        vec2 wp1 = (p - vec2( 1.39,  wz)) / vec2(0.30, 0.16);
+        vec2 wp2 = (p - vec2( 1.39, -wz)) / vec2(0.30, 0.16);
+        vec2 wp3 = (p - vec2(-1.39,  wz)) / vec2(0.30, 0.16);
+        vec2 wp4 = (p - vec2(-1.39, -wz)) / vec2(0.30, 0.16);
+        wShadow += exp(-dot(wp1, wp1) * 1.45);
+        wShadow += exp(-dot(wp2, wp2) * 1.45);
+        wShadow += exp(-dot(wp3, wp3) * 1.45);
+        wShadow += exp(-dot(wp4, wp4) * 1.45);
+        wShadow = min(wShadow, 1.0) * 0.62;
+
+        float shadow = clamp(max(chassisShadow, wShadow), 0.0, 0.72);
+        vec3 lineCol = uLightTheme > 0.5 ? vec3(0.22, 0.30, 0.42) : vec3(0.46, 0.68, 0.92);
+        float lineAlpha = (grid * 0.14 + (ring1 * 0.22 + ring2 * 0.10 + axisLine * 0.16)) * radialFade;
+
+        vec3 shadowCol = uLightTheme > 0.5 ? vec3(0.08, 0.12, 0.18) : vec3(0.0, 0.0, 0.02);
+        float totalA = clamp(shadow + lineAlpha, 0.0, 0.82);
+        vec3 outCol = mix(lineCol, shadowCol, shadow / max(totalA, 0.001));
+        gl_FragColor = vec4(outCol, totalA);
+      }
+    `;
+
+    const lineVS = `
+      attribute vec3 aPos;
+      uniform mat4 uModel;
+      uniform mat4 uViewProj;
+      void main() { gl_Position = uViewProj * uModel * vec4(aPos, 1.0); }
+    `;
+    const lineFS = `
+      precision mediump float;
+      uniform vec4 uColor;
+      void main() { gl_FragColor = uColor; }
+    `;
+
+    progPBR = createProgram(pbrVS, pbrFS);
+    progLine = createProgram(lineVS, lineFS);
+    progFloor = createProgram(floorVS, floorFS);
+
+    locPBR = {
+      aPos: gl.getAttribLocation(progPBR, 'aPos'),
+      aNorm: gl.getAttribLocation(progPBR, 'aNorm'),
+      aCol: gl.getAttribLocation(progPBR, 'aCol'),
+      aMat: gl.getAttribLocation(progPBR, 'aMat'),
+      uModel: gl.getUniformLocation(progPBR, 'uModel'),
+      uViewProj: gl.getUniformLocation(progPBR, 'uViewProj'),
+      uEye: gl.getUniformLocation(progPBR, 'uEye'),
+      uPaintColor: gl.getUniformLocation(progPBR, 'uPaintColor'),
+      uUsePaint: gl.getUniformLocation(progPBR, 'uUsePaint'),
+      uCutaway: gl.getUniformLocation(progPBR, 'uCutaway'),
+      uXray: gl.getUniformLocation(progPBR, 'uXray'),
+      uHighlight: gl.getUniformLocation(progPBR, 'uHighlight'),
+      uLightTheme: gl.getUniformLocation(progPBR, 'uLightTheme')
+    };
+    locLine = {
+      aPos: gl.getAttribLocation(progLine, 'aPos'),
+      uModel: gl.getUniformLocation(progLine, 'uModel'),
+      uViewProj: gl.getUniformLocation(progLine, 'uViewProj'),
+      uColor: gl.getUniformLocation(progLine, 'uColor')
+    };
+    locFloor = {
+      aPos: gl.getAttribLocation(progFloor, 'aPos'),
+      uViewProj: gl.getUniformLocation(progFloor, 'uViewProj'),
+      uLightTheme: gl.getUniformLocation(progFloor, 'uLightTheme'),
+      uExplode: gl.getUniformLocation(progFloor, 'uExplode')
+    };
+
+    for (const p of parts) {
+      p.vData = new Float32Array(p.builder.verts);
+      p.vCount = p.vData.length / 12;
+      p.vBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, p.vBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, p.vData, gl.STATIC_DRAW);
+
+      p.eData = new Float32Array(p.builder.edges);
+      p.eCount = p.eData.length / 3;
+      p.eBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, p.eBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, p.eData, gl.STATIC_DRAW);
+    }
+    floorBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, floorBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, floorQuad, gl.STATIC_DRAW);
+    glReady = true;
+  }
+
+  // ==================== Dynamic Kinematics & Exploded Transform ====================
+  function getPartMatrix(p) {
+    const ex = state.explode;
+    let tx = p.explode[0] * ex, ty = p.explode[1] * ex, tz = p.explode[2] * ex;
+    // Active steering rack slight lateral travel when steering!
+    const steerRad = (state.steerDeg * Math.PI) / 180;
+    if (p.id === 'steering_rack') tz -= Math.sin(steerRad) * 0.032;
+
+    let m = m4Translate(tx, ty, tz);
+    if (!p.pivot || !p.anim) return m;
+
+    const [px, py, pz] = p.pivot;
+    let rot = m4Identity();
+    if (p.anim === 'wheel_front') rot = m4Mul(m4RotY(steerRad), m4RotZ(-state.wheelAngle));
+    else if (p.anim === 'wheel_rear') rot = m4RotZ(-state.wheelAngle);
+    else if (p.anim === 'steer_only') rot = m4RotY(steerRad);
+    else if (p.anim === 'driveshaft') rot = m4RotX(state.driveAngle);
+    else if (p.anim === 'fan') rot = m4RotX(state.fanAngle);
+    else if (p.anim === 'steer_wheel') rot = m4Mul(m4RotZ(0.42), m4Mul(m4RotX(-steerRad * 4.5), m4RotZ(-0.42)));
+    return m4Mul(m, m4Mul(m4Translate(px, py, pz), m4Mul(rot, m4Translate(-px, -py, -pz))));
+  }
+
+  // ==================== Camera & Projection ====================
+  let vpWidth = 520, vpHeight = 372;
+  let lastViewProj = m4Identity();
+
+  function getCamera() {
+    const cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+    const cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
+    const eye = [
+      state.target[0] + state.dist * cp * sy,
+      state.target[1] + state.dist * sp,
+      state.target[2] + state.dist * cp * cy
+    ];
+    const up = Math.abs(sp) > 0.995 ? [0, 0, -1] : [0, 1, 0];
+    const view = m4LookAt(eye, state.target, up);
+    const proj = m4Perspective(35 * Math.PI / 180, Math.max(vpWidth, 1) / Math.max(vpHeight, 1), 0.1, 45);
+    return { eye, vp: m4Mul(proj, view) };
+  }
+
+  function projectToScreen(pt, vp) {
+    const p = m4TransformPoint(vp, pt);
+    if (p[3] <= 0.05) return null;
+    return [(p[0] * 0.5 + 0.5) * vpWidth, (0.5 - p[1] * 0.5) * vpHeight, p[2]];
+  }
+
+  // ==================== Theme Sync & Subtle Studio Cyclorama Backdrop ====================
+  function applyThemeBackdrop() {
+    viewport.style.background = state.isLight
+      ? 'radial-gradient(ellipse at 50% 42%, rgba(226,232,240,0.55) 0%, rgba(241,245,249,0.18) 65%, transparent 100%)'
+      : 'radial-gradient(ellipse at 50% 42%, rgba(30,45,68,0.42) 0%, rgba(15,23,42,0.16) 65%, transparent 100%)';
+  }
+  function detectTheme() {
+    const root = document.documentElement;
+    if (root.classList.contains('light')) state.isLight = true;
+    else if (root.classList.contains('dark')) state.isLight = false;
+    else {
+      const bg = getComputedStyle(root).getPropertyValue('--background').trim();
+      if (bg.startsWith('#') && bg.length >= 7) {
+        const r = parseInt(bg.slice(1,3), 16), g = parseInt(bg.slice(3,5), 16), b = parseInt(bg.slice(5,7), 16);
+        state.isLight = (r*0.299 + g*0.587 + b*0.114) > 135;
+      } else state.isLight = false;
+    }
+    applyThemeBackdrop();
+  }
+  detectTheme();
+  window.addEventListener('themechange', detectTheme);
+
+  // ==================== WebGL Render Pass ====================
+  function renderWebGL(eye, vp) {
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+
+    // 1. Studio Floor + Turntable Grid + Soft Contact Shadows
+    gl.useProgram(progFloor);
+    gl.uniformMatrix4fv(locFloor.uViewProj, false, vp);
+    gl.uniform1f(locFloor.uLightTheme, state.isLight ? 1.0 : 0.0);
+    gl.uniform1f(locFloor.uExplode, state.explode);
+    gl.bindBuffer(gl.ARRAY_BUFFER, floorBuf);
+    gl.enableVertexAttribArray(locFloor.aPos);
+    gl.vertexAttribPointer(locFloor.aPos, 3, gl.FLOAT, false, 0, 0);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.depthMask(true);
+
+    const paintRGB = PAINTS[state.paintKey] || PAINTS.blue;
+
+    const drawPartPBR = (p, isXrayPass, isCutaway) => {
+      gl.useProgram(progPBR);
+      gl.uniformMatrix4fv(locPBR.uViewProj, false, vp);
+      gl.uniformMatrix4fv(locPBR.uModel, false, getPartMatrix(p));
+      gl.uniform3fv(locPBR.uEye, eye);
+      gl.uniform3fv(locPBR.uPaintColor, paintRGB);
+      gl.uniform1f(locPBR.uUsePaint, p.usePaint ? 1.0 : 0.0);
+      gl.uniform1f(locPBR.uCutaway, isCutaway ? 1.0 : 0.0);
+      gl.uniform1f(locPBR.uXray, isXrayPass ? 1.0 : 0.0);
+      const isHL = (p.sysId === state.selectedSys || p.sysId === state.hoverSys) ? 1.0 : 0.0;
+      gl.uniform1f(locPBR.uHighlight, isHL);
+      gl.uniform1f(locPBR.uLightTheme, state.isLight ? 1.0 : 0.0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, p.vBuf);
+      const stride = 48;
+      gl.enableVertexAttribArray(locPBR.aPos);  gl.vertexAttribPointer(locPBR.aPos,  3, gl.FLOAT, false, stride, 0);
+      gl.enableVertexAttribArray(locPBR.aNorm); gl.vertexAttribPointer(locPBR.aNorm, 3, gl.FLOAT, false, stride, 12);
+      gl.enableVertexAttribArray(locPBR.aCol);  gl.vertexAttribPointer(locPBR.aCol,  3, gl.FLOAT, false, stride, 24);
+      gl.enableVertexAttribArray(locPBR.aMat);  gl.vertexAttribPointer(locPBR.aMat,  3, gl.FLOAT, false, stride, 36);
+      gl.drawArrays(gl.TRIANGLES, 0, p.vCount);
+      gl.disableVertexAttribArray(locPBR.aNorm);
+      gl.disableVertexAttribArray(locPBR.aCol);
+      gl.disableVertexAttribArray(locPBR.aMat);
+    };
+
+    const drawPartWire = (p, rgba) => {
+      if (!p.eCount) return;
+      gl.useProgram(progLine);
+      gl.uniformMatrix4fv(locLine.uViewProj, false, vp);
+      gl.uniformMatrix4fv(locLine.uModel, false, getPartMatrix(p));
+      gl.uniform4fv(locLine.uColor, rgba);
+      gl.bindBuffer(gl.ARRAY_BUFFER, p.eBuf);
+      gl.enableVertexAttribArray(locLine.aPos);
+      gl.vertexAttribPointer(locLine.aPos, 3, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.LINES, 0, p.eCount);
+    };
+
+    // 2. Wireframe CAD Mode
+    if (state.renderMode === 'wire') {
+      gl.enable(gl.BLEND);
+      gl.depthMask(true);
+      for (const p of parts) {
+        if (!state.visible[p.sysId]) continue;
+        const sys = SYSTEMS.find(s => s.id === p.sysId);
+        const rgb = hexToRgb(sys.swatch);
+        const boost = (p.sysId === state.selectedSys || p.sysId === state.hoverSys) ? 1.0 : 0.72;
+        drawPartWire(p, [rgb[0], rgb[1], rgb[2], boost]);
+      }
+      return;
+    }
+
+    // 3. Opaque PBR Mechanical & Body Pass
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+    for (const p of parts) {
+      if (!state.visible[p.sysId]) continue;
+      if (p.isBodyShell && state.renderMode === 'xray') continue;
+      const cut = p.isBodyShell && state.renderMode === 'cutaway';
+      drawPartPBR(p, false, cut);
+    }
+
+    // 4. Crystal Acrylic X-Ray Body Pass (clean Fresnel + sleek styling contours only)
+    if (state.renderMode === 'xray') {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      for (const p of parts) {
+        if (!state.visible[p.sysId] || !p.isBodyShell) continue;
+        drawPartPBR(p, true, false);
+        const wc = state.isLight ? [0.10, 0.42, 0.70, 0.16] : [0.46, 0.82, 1.0, 0.14];
+        drawPartWire(p, wc);
+      }
+      gl.depthMask(true);
+    }
+  }
+
+  // Fallback 2D Wireframe if WebGL unavailable
+  function renderFallback2D(vp) {
+    const ctx = hudCtx;
+    ctx.lineWidth = 1;
+    for (const p of parts) {
+      if (!state.visible[p.sysId]) continue;
+      const sys = SYSTEMS.find(s => s.id === p.sysId);
+      ctx.strokeStyle = sys.swatch;
+      ctx.globalAlpha = p.isBodyShell && state.renderMode === 'xray' ? 0.30 : 0.85;
+      const m = m4Mul(vp, getPartMatrix(p));
+      const e = p.builder.edges;
+      ctx.beginPath();
+      for (let i = 0; i < e.length; i += 6) {
+        const a = projectToScreen([e[i], e[i+1], e[i+2]], m);
+        const b = projectToScreen([e[i+3], e[i+4], e[i+5]], m);
+        if (a && b) { ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ==================== 2D CAD HUD Overlay ====================
+  function renderHUD(vp) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    hudCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    hudCtx.clearRect(0, 0, vpWidth, vpHeight);
+    if (!glReady) renderFallback2D(vp);
+
+    if (state.showLabels) {
+      hudCtx.font = '500 12px system-ui, -apple-system, sans-serif';
+      const placed = [];
+      for (const sys of SYSTEMS) {
+        if (!state.visible[sys.id]) continue;
+        const ax = sys.anchor[0] + sys.explode[0] * state.explode;
+        const ay = sys.anchor[1] + sys.explode[1] * state.explode;
+        const az = sys.anchor[2] + sys.explode[2] * state.explode;
+        const sc = projectToScreen([ax, ay, az], vp);
+        if (!sc || sc[0] < 18 || sc[0] > vpWidth - 18 || sc[1] < 32 || sc[1] > vpHeight - 36) continue;
+
+        const isSel = sys.id === state.selectedSys || sys.id === state.hoverSys;
+        const text = sys.short;
+        const tw = hudCtx.measureText(text).width + 14;
+        const th = 21;
+        let lx = sc[0] + (sc[0] > vpWidth * 0.5 ? 16 : -16 - tw);
+        let ly = sc[1] - 18;
+        lx = Math.max(8, Math.min(vpWidth - tw - 8, lx));
+        ly = Math.max(32, Math.min(vpHeight - th - 32, ly));
+        for (const prev of placed) {
+          if (Math.abs(lx - prev.x) < (tw + prev.w) * 0.45 && Math.abs(ly - prev.y) < 23) {
+            ly = prev.y + (ly >= prev.y ? 23 : -23);
+          }
+        }
+        placed.push({ x: lx, y: ly, w: tw });
+
+        const anchorX = lx + (sc[0] > lx + tw/2 ? tw : 0);
+        const anchorY = ly + th / 2;
+        hudCtx.strokeStyle = isSel ? sys.swatch : (state.isLight ? 'rgba(30,41,59,0.45)' : 'rgba(226,232,240,0.40)');
+        hudCtx.lineWidth = isSel ? 1.5 : 1;
+        hudCtx.beginPath(); hudCtx.moveTo(sc[0], sc[1]); hudCtx.lineTo(anchorX, anchorY); hudCtx.stroke();
+
+        hudCtx.fillStyle = sys.swatch;
+        hudCtx.beginPath(); hudCtx.arc(sc[0], sc[1], isSel ? 4 : 3, 0, Math.PI * 2); hudCtx.fill();
+
+        hudCtx.fillStyle = state.isLight
+          ? (isSel ? 'rgba(255,255,255,0.96)' : 'rgba(255,255,255,0.85)')
+          : (isSel ? 'rgba(15,23,42,0.92)' : 'rgba(15,23,42,0.78)');
+        hudCtx.strokeStyle = isSel ? sys.swatch : (state.isLight ? 'rgba(100,116,139,0.35)' : 'rgba(148,163,184,0.30)');
+        hudCtx.beginPath(); hudCtx.roundRect(lx, ly, tw, th, 4); hudCtx.fill(); hudCtx.stroke();
+
+        hudCtx.fillStyle = state.isLight ? '#0f172a' : '#f1f5f9';
+        hudCtx.fillText(text, lx + 7, ly + 15);
+      }
+
+      // Ground Wheelbase Dimension Line
+      if (state.explode < 0.08) {
+        const pA = projectToScreen([-1.39, 0.01, 1.24], vp);
+        const pB = projectToScreen([ 1.39, 0.01, 1.24], vp);
+        if (pA && pB && Math.hypot(pB[0]-pA[0], pB[1]-pA[1]) > 75) {
+          hudCtx.strokeStyle = state.isLight ? 'rgba(15,23,42,0.45)' : 'rgba(148,163,184,0.5)';
+          hudCtx.lineWidth = 1;
+          hudCtx.setLineDash([4, 3]);
+          hudCtx.beginPath(); hudCtx.moveTo(pA[0], pA[1]); hudCtx.lineTo(pB[0], pB[1]); hudCtx.stroke();
+          hudCtx.setLineDash([]);
+          hudCtx.font = '500 12px ui-monospace, monospace';
+          hudCtx.fillStyle = state.isLight ? 'rgba(15,23,42,0.75)' : 'rgba(203,213,225,0.84)';
+          hudCtx.fillText('轴距 2780 mm', (pA[0]+pB[0])/2 - 40, (pA[1]+pB[1])/2 + 15);
+        }
+      }
+    }
+
+    // Bottom-Right Compact 3D Axis Triad
+    const gx = vpWidth - 38, gy = vpHeight - 36, len = 19;
+    const cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+    const cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
+    const rx = [cy, 0, -sy], ry = [-sy*sp, cp, -cy*sp];
+    const axes = [
+      { v: [1,0,0], col: '#ef4444', lbl: 'X' },
+      { v: [0,1,0], col: '#22c55e', lbl: 'Y' },
+      { v: [0,0,1], col: '#3b82f6', lbl: 'Z' }
+    ];
+    hudCtx.font = '600 12px system-ui, sans-serif';
+    for (const a of axes) {
+      const sx = V3.dot(a.v, rx) * len, sy2 = -V3.dot(a.v, ry) * len;
+      hudCtx.strokeStyle = a.col; hudCtx.lineWidth = 1.8;
+      hudCtx.beginPath(); hudCtx.moveTo(gx, gy); hudCtx.lineTo(gx + sx, gy + sy2); hudCtx.stroke();
+      hudCtx.fillStyle = a.col;
+      hudCtx.fillText(a.lbl, gx + sx * 1.32 - 4, gy + sy2 * 1.32 + 4);
+    }
+  }
+
+  // ==================== Interactive Picking ====================
+  function pickSystemAt(clientX, clientY) {
+    const rect = viewport.getBoundingClientRect();
+    const sx = clientX - rect.left, sy = clientY - rect.top;
+    let bestSys = null, bestScore = 1e9;
+    for (const p of parts) {
+      if (!state.visible[p.sysId]) continue;
+      const m = m4Mul(lastViewProj, getPartMatrix(p));
+      let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, cnt = 0;
+      for (const x of [p.min[0], p.max[0]]) {
+        for (const y of [p.min[1], p.max[1]]) {
+          for (const z of [p.min[2], p.max[2]]) {
+            const sc = projectToScreen([x, y, z], m);
+            if (!sc) continue;
+            if (sc[0] < minX) minX = sc[0]; if (sc[0] > maxX) maxX = sc[0];
+            if (sc[1] < minY) minY = sc[1]; if (sc[1] > maxY) maxY = sc[1];
+            cnt++;
+          }
+        }
+      }
+      if (!cnt) continue;
+      if (sx >= minX - 4 && sx <= maxX + 4 && sy >= minY - 4 && sy <= maxY + 4) {
+        const cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5;
+        const penalty = (p.isBodyShell && (state.renderMode === 'xray' || state.renderMode === 'cutaway')) ? 240 : 0;
+        const score = Math.hypot(sx - cx, sy - cy) + Math.sqrt((maxX - minX) * (maxY - minY)) * 0.14 + penalty;
+        if (score < bestScore) { bestScore = score; bestSys = p.sysId; }
+      }
+    }
+    return bestSys;
+  }
+
+  // ==================== Main Frame Loop ====================
+  let lastT = performance.now();
+  function tick(now) {
+    const dt = Math.min((now - lastT) / 1000, 0.05);
+    lastT = now;
+
+    if (state.autoOrbit) state.tYaw += dt * 0.16;
+    const damp = 1 - Math.exp(-dt * 9.5);
+    state.yaw += (state.tYaw - state.yaw) * damp;
+    state.pitch += (state.tPitch - state.pitch) * damp;
+    state.dist += (state.tDist - state.dist) * damp;
+    for (let i = 0; i < 3; i++) state.target[i] += (state.tTarget[i] - state.target[i]) * damp;
+    state.explode += (state.tExplode - state.explode) * damp;
+    state.steerDeg += (state.tSteerDeg - state.steerDeg) * damp;
+
+    if (state.animate) {
+      state.wheelAngle += dt * 3.0;
+      state.driveAngle += dt * 11.0;
+      state.fanAngle += dt * 14.5;
+    }
+
+    const cam = getCamera();
+    lastViewProj = cam.vp;
+    if (glReady) renderWebGL(cam.eye, cam.vp);
+    renderHUD(cam.vp);
+    requestAnimationFrame(tick);
+  }
+
+  function resize() {
+    const rect = viewport.getBoundingClientRect();
+    vpWidth = Math.max(1, Math.floor(rect.width));
+    vpHeight = Math.max(1, Math.floor(rect.height));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    glCanvas.width = Math.floor(vpWidth * dpr);
+    glCanvas.height = Math.floor(vpHeight * dpr);
+    hudCanvas.width = Math.floor(vpWidth * dpr);
+    hudCanvas.height = Math.floor(vpHeight * dpr);
+  }
+  new ResizeObserver(resize).observe(viewport);
+  resize();
+
+  // ==================== Pointer Navigation ====================
+  let dragging = false, dragMode = 'orbit', lastX = 0, lastY = 0, downX = 0, downY = 0;
+
+  viewport.addEventListener('pointerdown', (e) => {
+    viewport.setPointerCapture(e.pointerId);
+    dragging = true;
+    state.autoOrbit = false;
+    dragMode = (e.button === 2 || e.shiftKey) ? 'pan' : 'orbit';
+    lastX = downX = e.clientX; lastY = downY = e.clientY;
+  });
+  viewport.addEventListener('pointermove', (e) => {
+    if (!dragging) {
+      const h = pickSystemAt(e.clientX, e.clientY);
+      if (h !== state.hoverSys) {
+        state.hoverSys = h;
+        updateLiveReadout(h || state.selectedSys);
+      }
+      return;
+    }
+    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+    if (dragMode === 'orbit') {
+      state.tYaw -= dx * 0.0085;
+      state.tPitch = Math.max(-1.20, Math.min(1.48, state.tPitch + dy * 0.008));
+    } else {
+      const scale = state.dist * 0.0014;
+      const cy = Math.cos(state.yaw), sy = Math.sin(state.yaw);
+      state.tTarget[0] -= (cy * dx) * scale;
+      state.tTarget[2] += (sy * dx) * scale;
+      state.tTarget[1] += dy * scale;
+    }
+  });
+  viewport.addEventListener('pointerup', (e) => {
+    if (dragging && Math.hypot(e.clientX - downX, e.clientY - downY) < 5) {
+      const hit = pickSystemAt(e.clientX, e.clientY);
+      if (hit) selectSystem(hit);
+    }
+    dragging = false;
+  });
+  viewport.addEventListener('contextmenu', (e) => e.preventDefault());
+  viewport.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    state.autoOrbit = false;
+    state.tDist = Math.max(1.9, Math.min(11.0, state.tDist * (1 + e.deltaY * 0.001)));
+  }, { passive: false });
+
+  // ==================== UI Controls ====================
+  const VIEWS = {
+    iso:    { yaw: 0.66, pitch: 0.30, dist: 5.45, target: [0.0, 0.60, 0.0] },
+    engine: { yaw: 0.85, pitch: 0.42, dist: 2.85, target: [1.32, 0.50, 0.0] },
+    side:   { yaw: 0.00, pitch: 0.04, dist: 5.75, target: [0.0, 0.62, 0.0] },
+    top:    { yaw: 0.00, pitch: 1.46, dist: 6.00, target: [0.0, 0.55, 0.0] },
+    under:  { yaw: 0.52, pitch: -0.54, dist: 5.40, target: [0.0, 0.42, 0.0] }
+  };
+
+  function setView(key) {
+    const v = VIEWS[key];
+    state.autoOrbit = false;
+    state.tYaw = v.yaw; state.tPitch = v.pitch; state.tDist = v.dist;
+    state.tTarget = [...v.target];
+    document.querySelectorAll('.view-btn').forEach(btn => {
+      const act = btn.dataset.view === key;
+      btn.className = 'btn view-btn' + (act ? ' active' : '');
+    });
+  }
+  document.querySelectorAll('.view-btn').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+  document.getElementById('btnResetCam').addEventListener('click', () => { setView('iso'); state.autoOrbit = true; });
+
+  function setRenderMode(mode) {
+    state.renderMode = mode;
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      const act = btn.dataset.mode === mode;
+      btn.className = 'seg-btn mode-btn' + (act ? ' active' : '');
+    });
+  }
+  document.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => setRenderMode(b.dataset.mode)));
+
+  function setPaint(key) {
+    state.paintKey = key;
+    document.querySelectorAll('.paint-btn').forEach(b => {
+      const act = b.dataset.paint === key;
+      b.style.outline = act ? '2px solid var(--primary)' : 'none';
+      b.style.outlineOffset = '1px';
+      b.style.transform = act ? 'scale(1.12)' : 'scale(1)';
+    });
+  }
+  document.querySelectorAll('.paint-btn').forEach(b => b.addEventListener('click', () => setPaint(b.dataset.paint)));
+
+  const btnLabels = document.getElementById('btnLabels');
+  const btnAnim = document.getElementById('btnAnim');
+  function syncToggleBtns() {
+    btnLabels.className = 'btn outline' + (state.showLabels ? ' toggled' : '');
+    btnAnim.className = 'btn outline' + (state.animate ? ' toggled' : '');
+  }
+  btnLabels.addEventListener('click', () => { state.showLabels = !state.showLabels; syncToggleBtns(); });
+  btnAnim.addEventListener('click', () => { state.animate = !state.animate; syncToggleBtns(); });
+
+  function updateLiveReadout(sysId) {
+    const sys = SYSTEMS.find(s => s.id === sysId);
+    if (!sys) return;
+    document.getElementById('liveDot').style.background = sys.swatch;
+    document.getElementById('livePart').textContent = sys.name;
+  }
+
+  const sysListEl = document.getElementById('sysList');
+  function renderSysList() {
+    sysListEl.innerHTML = '';
+    for (const sys of SYSTEMS) {
+      const isSel = sys.id === state.selectedSys;
+      const isVis = state.visible[sys.id];
+      const row = document.createElement('div');
+      row.className = 'sys-row' + (isSel ? ' selected' : '');
+      row.innerHTML = `
+        <div class="sys-left">
+          <span class="dot" style="background:${sys.swatch}; opacity:${isVis ? 1 : 0.25}"></span>
+          <span class="sys-name ${isVis ? '' : 'hidden-name'}">${sys.short}</span>
+        </div>
+        <button class="vis-btn ${isVis ? '' : 'off'}">${isVis ? '显' : '隐'}</button>
+      `;
+      row.addEventListener('click', (e) => {
+        if (e.target.closest('.vis-btn')) {
+          state.visible[sys.id] = !state.visible[sys.id];
+          renderSysList();
+          return;
+        }
+        selectSystem(sys.id);
+      });
+      sysListEl.appendChild(row);
+    }
+  }
+
+  function selectSystem(id) {
+    state.selectedSys = id;
+    const sys = SYSTEMS.find(s => s.id === id);
+    if (!sys) return;
+    document.getElementById('specTitle').textContent = sys.name;
+    document.getElementById('specMat').textContent = sys.material;
+    document.getElementById('specDesc').textContent = sys.desc;
+    updateLiveReadout(id);
+    renderSysList();
+  }
+
+  document.getElementById('btnFocusSys').addEventListener('click', () => {
+    const sys = SYSTEMS.find(s => s.id === state.selectedSys);
+    if (!sys || !sys.focus) return;
+    state.autoOrbit = false;
+    state.tYaw = sys.focus.yaw; state.tPitch = sys.focus.pitch;
+    state.tDist = sys.focus.dist; state.tTarget = [...sys.focus.target];
+  });
+  document.getElementById('btnShowAll').addEventListener('click', () => {
+    for (const s of SYSTEMS) state.visible[s.id] = true;
+    renderSysList();
+  });
+
+  // Exploded View & Steering Sliders
+  const explodeSlider = document.getElementById('explodeSlider');
+  const explodeVal = document.getElementById('explodeVal');
+  const btnExplodeToggle = document.getElementById('btnExplodeToggle');
+  function setExplodePct(pct) {
+    explodeSlider.value = pct;
+    explodeVal.textContent = pct + '%';
+    state.tExplode = pct / 100;
+    btnExplodeToggle.textContent = pct > 50 ? '合拢复原' : '一键拆解';
+  }
+  explodeSlider.addEventListener('input', () => setExplodePct(Number(explodeSlider.value)));
+  btnExplodeToggle.addEventListener('click', () => setExplodePct(state.tExplode > 0.5 ? 0 : 100));
+
+  const steerSlider = document.getElementById('steerSlider');
+  const steerVal = document.getElementById('steerVal');
+  steerSlider.addEventListener('input', () => {
+    const v = Number(steerSlider.value);
+    state.tSteerDeg = v;
+    steerVal.textContent = (v > 0 ? '+' : '') + v + '°';
+  });
+
+  // ==================== Export Wavefront .OBJ ====================
+  document.getElementById('btnObj').addEventListener('click', () => {
+    const lines = ['# GT V6 Automotive Structural 3D Model (Meters, Y-up, X-forward)'];
+    let vOffset = 1;
+    for (const p of parts) {
+      if (!state.visible[p.sysId]) continue;
+      lines.push(`g ${p.sysId}_${p.id}`);
+      const m = getPartMatrix(p);
+      const d = p.builder.verts;
+      const triCount = d.length / 36;
+      for (let i = 0; i < d.length; i += 12) {
+        const pt = m4TransformPoint(m, [d[i], d[i+1], d[i+2]]);
+        lines.push(`v ${pt[0].toFixed(4)} ${pt[1].toFixed(4)} ${pt[2].toFixed(4)}`);
+      }
+      for (let t = 0; t < triCount; t++) {
+        const a = vOffset + t*3, b = a + 1, c = a + 2;
+        lines.push(`f ${a} ${b} ${c}`);
+      }
+      vOffset += triCount * 3;
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `gt_v6_car_structure_${Math.round(state.explode*100)}pct.obj`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
+  
+  const btnTheme = document.getElementById('btnTheme');
+  function syncThemeBtn() {
+    btnTheme.textContent = state.isLight ? '深色模式' : '浅色模式';
+  }
+  btnTheme.addEventListener('click', () => {
+    const root = document.documentElement;
+    if (state.isLight) {
+      root.classList.remove('light'); root.classList.add('dark');
+    } else {
+      root.classList.remove('dark'); root.classList.add('light');
+    }
+    detectTheme();
+    syncThemeBtn();
+  });
+  syncThemeBtn();
+
+  // Boot
+  setView('iso');
+  state.autoOrbit = true;
+  setRenderMode('cutaway');
+  setPaint('blue');
+  syncToggleBtns();
+  selectSystem('biw');
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
