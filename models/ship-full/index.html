@@ -108,6 +108,7 @@
       border: 1px solid var(--card-border);
       overflow: hidden;
       cursor: grab;
+      touch-action: none;
       background: radial-gradient(ellipse at 50% 45%,
         color-mix(in srgb, var(--primary) 9%, var(--card)) 0%,
         color-mix(in srgb, var(--background) 85%, var(--card)) 100%);
@@ -286,10 +287,48 @@
     .footer-title { font-weight: 600; color: var(--foreground); flex-shrink: 0; }
     .footer-desc { color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .footer-hint { color: var(--muted-foreground); flex-shrink: 0; }
+    .mobile-only { display: none; }
     @media (max-width: 780px) {
-      .main { flex-direction: column; }
-      .sidebar { width: 100%; max-height: 220px; }
-      .footer-hint { display: none; }
+      .mobile-only { display: inline-flex; }
+      .app { height: 100vh; height: 100dvh; padding: 6px 8px; gap: 6px; }
+      .topbar {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 6px;
+        gap: 6px;
+      }
+      .topbar::-webkit-scrollbar { display: none; }
+      .btn-group { flex-shrink: 0; }
+      .btn { padding: 4px 8px; font-size: 11.5px; }
+      .main { position: relative; flex-direction: column; gap: 0; overflow: hidden; }
+      .hud-top-left { top: 8px; left: 8px; right: 8px; }
+      .hud-top-left .pill-sub { display: none; }
+      .hud-top-left .pill-title { font-size: 11.5px; padding: 3px 8px; }
+      .hud-bottom-left { bottom: 8px; left: 8px; font-size: 11px; padding: 3px 8px; gap: 5px; }
+      .sidebar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        max-height: 70%;
+        z-index: 40;
+        padding: 10px;
+        background: var(--background);
+        border-top: 1px solid var(--card-border);
+        border-radius: 12px 12px 0 0;
+        box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.45);
+        transform: translateY(110%);
+        visibility: hidden;
+        pointer-events: none;
+        transition: transform 0.24s ease, visibility 0.24s ease;
+      }
+      .sidebar.mobile-open { transform: translateY(0); visibility: visible; pointer-events: auto; }
+      .footer { padding-top: 6px; gap: 8px; }
+      .footer-desc, .footer-hint { display: none; }
+      .footer-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
     }
   </style>
 </head>
@@ -341,7 +380,11 @@
       </div>
 
       <!-- Right Controls & Structural Layer Legend -->
-      <aside class="sidebar">
+      <aside class="sidebar" id="hullSidebar">
+        <div class="row-between mobile-only" style="padding: 0 2px 2px;">
+          <span class="section-label" style="color:var(--foreground);font-size:13px;">剖切与构件图层</span>
+          <button id="btnClosePanel" class="link-btn" style="font-weight:600;">收起 ✕</button>
+        </div>
         <div class="panel">
           <div class="ctrl-block">
             <div class="row-between">
@@ -395,6 +438,7 @@
         <span id="infoDesc" class="footer-desc"></span>
       </div>
       <span class="footer-hint">左键旋转 · 右键(或 Shift)平移 · 滚轮缩放 · 点击标注可选中构件</span>
+      <button id="btnMobilePanel" class="btn is-primary btn-sm mobile-only" type="button">剖切与图层</button>
     </div>
   </div>
 
@@ -1612,7 +1656,7 @@
     cutAxis: 'x',          // 'x' (transverse) | 'y' (longitudinal)
     slicePct: 100,         // 0..100 (100 = no cut)
     explodePct: 0,         // 0..100
-    showLabels: true,
+    showLabels: window.innerWidth > 780,
     autoSpin: false,
     selectedLayer: 'frames',
     hoveredLayer: null,
@@ -2145,22 +2189,22 @@
 
   // Camera view presets
   const VIEW_PRESETS = {
-    iso:     () => { state.goalYaw = -0.78; state.goalPitch = 0.34; state.goalDist = 8.8; state.goalTarget = [0.05, 0, 0.52]; },
+    iso:     () => { state.goalYaw = -0.78; state.goalPitch = 0.34; state.goalDist = 8.8 * portraitDistScale(); state.goalTarget = [0.05, 0, 0.52]; },
     midship: () => {
-      state.goalYaw = 0.02; state.goalPitch = 0.08; state.goalDist = 4.9; state.goalTarget = [0.1, 0, 0.52];
+      state.goalYaw = 0.02; state.goalPitch = 0.08; state.goalDist = 4.9 * portraitDistScale(); state.goalTarget = [0.1, 0, 0.52];
       state.cutAxis = 'x';
       if (state.slicePct > 85) { state.slicePct = 52; document.getElementById('sliceSlider').value = '52'; }
       setButtonGroupActive('.axis-btn', 'axis', 'x', true);
       updateSliceUI();
     },
     profile: () => {
-      state.goalYaw = -Math.PI * 0.5; state.goalPitch = 0.04; state.goalDist = 9.4; state.goalTarget = [0.0, 0, 0.52];
+      state.goalYaw = -Math.PI * 0.5; state.goalPitch = 0.04; state.goalDist = 9.4 * portraitDistScale(); state.goalTarget = [0.0, 0, 0.52];
       state.cutAxis = 'y';
       if (state.slicePct > 85) { state.slicePct = 50; document.getElementById('sliceSlider').value = '50'; }
       setButtonGroupActive('.axis-btn', 'axis', 'y', true);
       updateSliceUI();
     },
-    plan:    () => { state.goalYaw = -Math.PI * 0.5; state.goalPitch = 1.48; state.goalDist = 9.8; state.goalTarget = [0.0, 0, 0.48]; }
+    plan:    () => { state.goalYaw = -Math.PI * 0.5; state.goalPitch = 1.48; state.goalDist = 9.8 * portraitDistScale(); state.goalTarget = [0.0, 0, 0.48]; }
   };
 
   document.querySelectorAll('.view-btn').forEach(btn => {
@@ -2313,12 +2357,38 @@
   window.addEventListener('themechange', syncTheme);
   new ResizeObserver(resizeCanvases).observe(stageWrap);
 
+  function portraitDistScale() {
+    const sw = document.getElementById('stageWrap');
+    const asp = (sw && sw.clientHeight > 0) ? (sw.clientWidth / sw.clientHeight) : 1.5;
+    return asp < 0.9 ? Math.min(2.05, 1.38 / asp) : 1;
+  }
+
   // Boot
   syncTheme();
   buildLayerList();
   updateInfoStrip(state.selectedLayer);
   updateSliceUI();
+  btnLabels.classList.toggle('is-sec', state.showLabels);
   resizeCanvases();
+  const initScale = portraitDistScale();
+  if (initScale > 1) {
+    state.dist = state.goalDist = 8.8 * initScale;
+  }
+  const hullSidebar = document.getElementById('hullSidebar');
+  const btnMobilePanel = document.getElementById('btnMobilePanel');
+  const btnClosePanel = document.getElementById('btnClosePanel');
+  if (btnMobilePanel && hullSidebar) {
+    btnMobilePanel.addEventListener('click', () => {
+      const opened = hullSidebar.classList.toggle('mobile-open');
+      btnMobilePanel.textContent = opened ? '收起图层' : '剖切与图层';
+    });
+  }
+  if (btnClosePanel && hullSidebar) {
+    btnClosePanel.addEventListener('click', () => {
+      hullSidebar.classList.remove('mobile-open');
+      if (btnMobilePanel) btnMobilePanel.textContent = '剖切与图层';
+    });
+  }
   requestAnimationFrame(renderFrame);
 })();
 </script>

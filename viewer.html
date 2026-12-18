@@ -2,24 +2,36 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>交互作品在线预览 · 李倩倩教学作品集</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { height: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; background: #0F172A; }
+    html, body {
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: #0F172A;
+      display: flex;
+      flex-direction: column;
+    }
     .bar {
-      height: 46px;
       background: #132847;
       border-bottom: 1px solid rgba(255, 255, 255, 0.14);
       display: flex;
       align-items: center;
       justify-content: space-between;
       padding: 0 14px;
+      height: 46px;
       gap: 10px;
       color: #FFFFFF;
+      flex-shrink: 0;
     }
-    .left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .bar-actions {
+      display: contents;
+    }
     .back-btn {
+      order: 1;
       display: inline-flex;
       align-items: center;
       height: 30px;
@@ -31,9 +43,21 @@
       font-size: 12.5px;
       font-weight: 600;
       white-space: nowrap;
+      flex-shrink: 0;
     }
     .back-btn:hover { background: rgba(255, 255, 255, 0.22); }
-    .tabs { display: flex; align-items: center; gap: 5px; overflow-x: auto; }
+    .tabs {
+      order: 2;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      flex: 1;
+      min-width: 0;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
     .tab {
       border: 1px solid rgba(255, 255, 255, 0.16);
       background: transparent;
@@ -45,11 +69,13 @@
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
+      flex-shrink: 0;
       font-family: inherit;
     }
     .tab:hover { color: #FFFFFF; border-color: rgba(255, 255, 255, 0.35); }
     .tab.active { background: #0F766E; border-color: #10B981; color: #FFFFFF; }
     .open-raw {
+      order: 3;
       display: inline-flex;
       align-items: center;
       height: 30px;
@@ -61,53 +87,111 @@
       font-size: 12px;
       font-weight: 600;
       white-space: nowrap;
+      flex-shrink: 0;
     }
     .open-raw:hover { background: rgba(255, 255, 255, 0.12); color: #FFFFFF; }
+    .mobile-title { display: none; }
     iframe {
       width: 100%;
-      height: calc(100vh - 46px);
+      flex: 1;
+      min-height: 0;
       border: none;
       display: block;
-      background: #FFFFFF;
+      background: #0F172A;
+    }
+
+    @media (max-width: 768px) {
+      .bar {
+        height: auto;
+        flex-direction: column;
+        align-items: stretch;
+        padding: 7px 10px 8px;
+        gap: 7px;
+      }
+      .bar-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .back-btn, .open-raw {
+        height: 28px;
+        padding: 0 9px;
+        font-size: 12px;
+      }
+      .back-btn { order: 0; }
+      .mobile-title {
+        order: 1;
+        display: block;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #E2E8F0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        text-align: center;
+        flex: 1;
+        min-width: 0;
+      }
+      .open-raw { order: 2; }
+      .tabs {
+        width: 100%;
+        padding: 1px 0;
+        gap: 6px;
+      }
+      .tab {
+        height: 28px;
+        padding: 0 10px;
+        font-size: 11.5px;
+        border-radius: 999px;
+      }
     }
   </style>
 </head>
 <body>
   <header class="bar">
-    <div class="left">
-      <a class="back-btn" href="index.html">← 返回作品集主页</a>
-      <div class="tabs" id="workTabs"></div>
+    <div class="bar-actions">
+      <a class="back-btn" href="index.html">← 作品集</a>
+      <span id="mobileTitle" class="mobile-title">作品预览</span>
+      <a id="rawLink" class="open-raw" href="#" target="_blank">全屏打开</a>
     </div>
-    <a id="rawLink" class="open-raw" href="#" target="_blank">新窗口全屏打开</a>
+    <div class="tabs" id="workTabs"></div>
   </header>
   <iframe id="stageFrame" src="about:blank" allowfullscreen></iframe>
 
   <script>
     const WORKS = [
-      { id: "workbench", label: "AI 故障诊断工作台", url: "https://60723642wmh.github.io/nev-ai-diagnosis-workbench/" },
-      { id: "car-gt", label: "汽车整车三维结构", url: "models/car-gt/index.html" },
-      { id: "car-sedan", label: "横置前驱轿车模型", url: "models/car-sedan/index.html" },
-      { id: "ship-full", label: "双壳散货船整船模型", url: "models/ship-full/index.html" },
-      { id: "ship-hold", label: "散货船货舱分段模型", url: "models/ship-hold/index.html" }
+      { id: "workbench", label: "AI 诊断工作台", full: "AI 故障诊断工作台", url: "https://60723642wmh.github.io/nev-ai-diagnosis-workbench/" },
+      { id: "car-gt", label: "汽车整车 3D", full: "汽车整车三维结构", url: "models/car-gt/index.html" },
+      { id: "car-sedan", label: "前驱轿车 3D", full: "横置前驱轿车模型", url: "models/car-sedan/index.html" },
+      { id: "ship-full", label: "双壳散货船 3D", full: "双壳散货船整船模型", url: "models/ship-full/index.html" },
+      { id: "ship-hold", label: "货舱分段 3D", full: "散货船货舱分段模型", url: "models/ship-hold/index.html" }
     ];
 
     const tabsEl = document.getElementById("workTabs");
     const frameEl = document.getElementById("stageFrame");
     const rawLink = document.getElementById("rawLink");
+    const mobileTitle = document.getElementById("mobileTitle");
 
     function loadWork(id) {
       const w = WORKS.find((x) => x.id === id) || WORKS[0];
       frameEl.src = w.url;
       rawLink.href = w.url;
-      document.title = w.label + " · 李倩倩教学作品集";
+      document.title = w.full + " · 李倩倩教学作品集";
+      if (mobileTitle) mobileTitle.textContent = w.full;
       history.replaceState(null, "", "?work=" + w.id);
       renderTabs(w.id);
     }
 
     function renderTabs(activeId) {
+      const isNarrow = window.innerWidth <= 768;
       tabsEl.innerHTML = WORKS.map((w) =>
-        `<button class="tab ${w.id === activeId ? "active" : ""}" type="button" onclick="loadWork('${w.id}')">${w.label}</button>`
+        `<button class="tab ${w.id === activeId ? "active" : ""}" type="button" onclick="loadWork('${w.id}')">${isNarrow ? w.label : w.full}</button>`
       ).join("");
+      const activeBtn = tabsEl.querySelector(".tab.active");
+      if (activeBtn && activeBtn.scrollIntoView) {
+        activeBtn.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+      }
     }
 
     const params = new URLSearchParams(location.search);

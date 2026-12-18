@@ -68,9 +68,42 @@
   #loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--muted); }
   #axes { position: fixed; left: 276px; bottom: 112px; font-size: 11px; color: var(--muted); pointer-events: none; }
 
+  .mobile-only { display: none; }
+
   @media (max-width: 900px) {
     #left { width: 190px; } #right { width: 260px; } #inset { display: none; }
     header h1 small { display: none; }
+  }
+
+  @media (max-width: 768px) {
+    .mobile-only { display: inline-flex; align-items: center; }
+    header {
+      top: 8px; left: 8px; right: 8px; height: 42px; padding: 0 8px; gap: 5px;
+      overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    }
+    header::-webkit-scrollbar { display: none; }
+    header h1 { font-size: 12.5px; flex-shrink: 0; order: 0; }
+    header .sp, #btnIntro { display: none; }
+    header button { padding: 4px 8px; font-size: 12px; flex-shrink: 0; order: 3; }
+    #btnMobileTree { order: 1; border-color: rgba(240, 184, 74, 0.55); color: #f6cf79; }
+    #btnMobileInfo { order: 2; border-color: rgba(240, 184, 74, 0.55); color: #f6cf79; }
+
+    #left, #right {
+      display: none;
+      left: 8px; right: 8px; width: auto; top: 56px; bottom: 108px; z-index: 30;
+    }
+    #left.mobile-open, #right.mobile-open { display: block; }
+    #right { padding: 12px 14px; font-size: 13px; }
+    #right h2 { font-size: 17px; }
+
+    #bottom {
+      left: 8px; right: 8px; bottom: 8px; height: auto; padding: 8px 10px;
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; align-items: center;
+    }
+    .ctl { min-width: 0; gap: 1px; }
+    .ctl label { font-size: 11px; }
+    .checks { flex-direction: row; flex-wrap: wrap; gap: 4px 10px; font-size: 11.5px; }
+    #axes { display: none; }
   }
 </style>
 </head>
@@ -87,6 +120,8 @@
   <button data-view="top">俯视</button>
   <button data-view="inside">舱内</button>
   <button id="btnIntro">说明</button>
+  <button id="btnMobileTree" class="mobile-only" type="button">构件树</button>
+  <button id="btnMobileInfo" class="mobile-only" type="button">讲解</button>
 </header>
 
 <aside id="left" class="panel"></aside>
@@ -348,17 +383,41 @@ const VIEWS = {
   inside: { pos: [-10, 3, 7], tgt: [4, -3, -9] },
 };
 let tween = null;
+function mobileCamScale() {
+  return innerWidth < innerHeight ? Math.min(1.55, (innerHeight / Math.max(1, innerWidth)) * 0.78) : 1;
+}
 function goView(name) {
   const v = VIEWS[name];
-  tween = { t: 0, p0: camera.position.clone(), p1: new THREE.Vector3(...v.pos),
+  const sc = name === 'inside' ? 1 : mobileCamScale();
+  tween = { t: 0, p0: camera.position.clone(), p1: new THREE.Vector3(v.pos[0] * sc, v.pos[1] * sc, v.pos[2] * sc),
     q0: controls.target.clone(), q1: new THREE.Vector3(...v.tgt) };
   document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === name));
   tip.style.display = 'none';
 }
 document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => goView(b.dataset.view));
-camera.position.set(...VIEWS.iso.pos);
+const initSc = mobileCamScale();
+camera.position.set(VIEWS.iso.pos[0] * initSc, VIEWS.iso.pos[1] * initSc, VIEWS.iso.pos[2] * initSc);
 controls.target.set(0, 0, 0);
 document.querySelector('[data-view="iso"]').classList.add('on');
+
+// 移动端抽屉开关（构件树 / 讲解互斥展开，默认收起不遮挡模型）
+const leftPanel = $('#left');
+const btnMobTree = $('#btnMobileTree');
+const btnMobInfo = $('#btnMobileInfo');
+if (btnMobTree && btnMobInfo) {
+  btnMobTree.onclick = () => {
+    const on = leftPanel.classList.toggle('mobile-open');
+    right.classList.remove('mobile-open');
+    btnMobTree.classList.toggle('on', on);
+    btnMobInfo.classList.remove('on');
+  };
+  btnMobInfo.onclick = () => {
+    const on = right.classList.toggle('mobile-open');
+    leftPanel.classList.remove('mobile-open');
+    btnMobInfo.classList.toggle('on', on);
+    btnMobTree.classList.remove('on');
+  };
+}
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();

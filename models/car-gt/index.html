@@ -37,7 +37,7 @@
       font-size: 13px; -webkit-font-smoothing: antialiased;
     }
     canvas { display: block; touch-action: none; }
-    #app { display: flex; flex-direction: column; width: 100vw; height: 100vh; }
+    #app { display: flex; flex-direction: column; width: 100vw; height: 100vh; height: 100dvh; }
 
     /* Top Toolbar */
     .topbar {
@@ -157,9 +157,59 @@
     input[type="range"] { flex: 1; height: 4px; accent-color: var(--primary); cursor: pointer; }
     .val-read { width: 38px; text-align: right; }
 
-    @media (max-width: 720px) {
-      .sidebar { width: 196px; }
+    .mobile-only { display: none; }
+
+    @media (max-width: 768px) {
+      .mobile-only { display: inline-flex; }
       .brand, .hide-sm { display: none; }
+      .topbar {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding: 6px 10px;
+        gap: 6px;
+      }
+      .topbar::-webkit-scrollbar { display: none; }
+      .bar-group { flex-wrap: nowrap; flex-shrink: 0; gap: 5px; }
+      .btn, .seg-btn { white-space: nowrap; flex-shrink: 0; padding: 4px 8px; font-size: 11.5px; }
+      .paint-group { flex-shrink: 0; padding: 4px 6px; gap: 5px; }
+
+      .main { position: relative; overflow: hidden; }
+      .hud-tl { top: 8px; left: 8px; right: 86px; }
+      .hud-tl .pill {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 11px;
+        padding: 4px 8px;
+      }
+      .hud-tr { top: 8px; right: 8px; font-size: 11px; padding: 4px 8px; }
+      .hud-bl { bottom: 8px; left: 8px; font-size: 11px; padding: 4px 8px; max-width: calc(100% - 16px); }
+
+      .sidebar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        height: 64%;
+        z-index: 40;
+        border-left: none;
+        border-top: 1px solid var(--border);
+        box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.45);
+        transform: translateY(105%);
+        visibility: hidden;
+        pointer-events: none;
+        transition: transform 0.24s ease, visibility 0.24s ease;
+      }
+      .sidebar.mobile-open { transform: translateY(0); visibility: visible; pointer-events: auto; }
+      .spec-box { min-height: 92px; padding: 9px 12px; gap: 4px; }
+
+      .bottombar { padding: 7px 10px; gap: 6px 8px; }
+      .slider-wrap.grow { min-width: 0; width: 100%; gap: 7px; }
+      .slider-wrap.steer { width: 100%; gap: 7px; }
     }
   </style>
 </head>
@@ -209,10 +259,13 @@
         </div>
       </div>
 
-      <aside class="sidebar">
+      <aside class="sidebar" id="sysSidebar">
         <div class="side-head">
           <span>工程总成树（7 大系统）</span>
-          <button id="btnShowAll" class="link-btn">全部显示</button>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <button id="btnShowAll" class="link-btn">全部显示</button>
+            <button id="btnCloseTree" class="link-btn mobile-only" style="font-weight:600;">收起 ✕</button>
+          </div>
         </div>
         <div id="sysList"></div>
         <div class="spec-box">
@@ -237,6 +290,7 @@
         <span class="muted">转向角</span>
         <input id="steerSlider" type="range" min="-25" max="25" value="0" />
         <span id="steerVal" class="mono val-read">0°</span>
+        <button id="btnMobileTree" class="btn active mobile-only" type="button">总成树 (7)</button>
       </div>
     </div>
   </div>
@@ -2083,8 +2137,11 @@
 
   function setView(key) {
     const v = VIEWS[key];
+    const vp = document.getElementById('viewport');
+    const asp = (vp && vp.clientHeight > 0) ? (vp.clientWidth / vp.clientHeight) : 1.5;
+    const portraitScale = asp < 0.9 ? Math.min(1.88, 1.28 / asp) : 1;
     state.autoOrbit = false;
-    state.tYaw = v.yaw; state.tPitch = v.pitch; state.tDist = v.dist;
+    state.tYaw = v.yaw; state.tPitch = v.pitch; state.tDist = v.dist * portraitScale;
     state.tTarget = [...v.target];
     document.querySelectorAll('.view-btn').forEach(btn => {
       const act = btn.dataset.view === key;
@@ -2247,8 +2304,25 @@
   });
   syncThemeBtn();
 
+  const sysSidebar = document.getElementById('sysSidebar');
+  const btnMobileTree = document.getElementById('btnMobileTree');
+  const btnCloseTree = document.getElementById('btnCloseTree');
+  if (btnMobileTree && sysSidebar) {
+    btnMobileTree.addEventListener('click', () => {
+      const opened = sysSidebar.classList.toggle('mobile-open');
+      btnMobileTree.textContent = opened ? '收起总成树' : '总成树 (7)';
+    });
+  }
+  if (btnCloseTree && sysSidebar) {
+    btnCloseTree.addEventListener('click', () => {
+      sysSidebar.classList.remove('mobile-open');
+      if (btnMobileTree) btnMobileTree.textContent = '总成树 (7)';
+    });
+  }
+
   // Boot
   setView('iso');
+  state.dist = state.tDist;
   state.autoOrbit = true;
   setRenderMode('cutaway');
   setPaint('blue');
